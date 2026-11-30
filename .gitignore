@@ -1,0 +1,11 @@
+*.pkrvars.hcl
+*.pem
+*.key
+.creds/
+.env
+.aws/
+packer_cache/
+crash.log
+manifest.json
+.vscode/
+*.swp
