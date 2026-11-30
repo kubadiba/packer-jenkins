@@ -21,3 +21,24 @@ variable "region" {
   type    = string
   default = "eu-north-1"
 }
+
+source "amazon-ebs" "nginx" {
+  access_key            = var.aws_access_key
+  secret_key            = var.aws_secret_key
+  region                = var.region
+  instance_type         = "t3.micro"
+  ssh_username          = "ubuntu"
+  ami_name              = "nginx-ubuntu"
+  force_deregister      = true
+  force_delete_snapshot = true
+
+  source_ami_filter {
+    filters = {
+      name                = "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
+      root-device-type    = "ebs"
+      virtualization-type = "hvm"
+    }
+    owners      = ["099720109477"]
+    most_recent = true
+  }
+}
