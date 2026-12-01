@@ -42,3 +42,15 @@ source "amazon-ebs" "nginx" {
     most_recent = true
   }
 }
+
+build {
+  sources = ["source.amazon-ebs.nginx"]
+
+  provisioner "shell" {
+    script = "${path.root}/nginx.sh"
+  }
+
+  post-processor "manifest" {
+    output = "manifest.json"
+  }
+}
