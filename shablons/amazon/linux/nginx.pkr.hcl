@@ -50,6 +50,13 @@ build {
     script = "${path.root}/nginx.sh"
   }
 
+  provisioner "shell" {
+    inline = [
+      "systemctl is-active nginx",
+      "systemctl is-enabled nginx",
+      "curl -fsS http://localhost | grep -q 'Welcome to nginx'"
+    ]
+  }
   post-processor "manifest" {
     output = "manifest.json"
   }
