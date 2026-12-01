@@ -57,3 +57,25 @@ source "amazon-ebs" "iis" {
     most_recent = true
   }
 }
+
+build {
+  sources = ["source.amazon-ebs.iis"]
+
+  provisioner "powershell" {
+    script = "${path.root}/iis.ps1"
+  }
+
+  provisioner "powershell" {
+    inline = [
+      "if ((Get-Service W3SVC).Status -ne 'Running') { exit 1 }",
+      "if ((Get-Service W3SVC).StartType -ne 'Automatic') { exit 1 }",
+      "$r = Invoke-WebRequest -Uri 'http://localhost' -UseBasicParsing",
+      "if ($r.StatusCode -ne 200) { exit 1 }",
+      "Write-Output \"IIS OK: $($r.StatusCode)\""
+    ]
+  }
+
+  post-processor "manifest" {
+    output = "manifest.json"
+  }
+}
