@@ -21,3 +21,39 @@ variable "region" {
   type    = string
   default = "eu-north-1"
 }
+
+source "amazon-ebs" "iis" {
+  access_key            = var.aws_access_key
+  secret_key            = var.aws_secret_key
+  region                = var.region
+  instance_type         = "t3.micro"
+  ami_name              = "iis-windows2022"
+  force_deregister      = true
+  force_delete_snapshot = true
+
+  communicator   = "winrm"
+  winrm_username = "Administrator"
+  winrm_use_ssl  = true
+  winrm_insecure = true
+  winrm_timeout  = "20m"
+
+  user_data = <<-EOT
+    <powershell>
+    winrm quickconfig -q
+    Set-Item WSMan:\localhost\Service\Auth\Basic -Value $true
+    $cert = New-SelfSignedCertificate -DnsName "packer" -CertStoreLocation Cert:\LocalMachine\My
+    New-Item -Path WSMan:\LocalHost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $cert.Thumbprint -Force
+    New-NetFirewallRule -DisplayName "WinRM-HTTPS" -Direction Inbound -LocalPort 5986 -Protocol TCP -Action Allow
+    </powershell>
+  EOT
+
+  source_ami_filter {
+    filters = {
+      name                = "Windows_Server-2022-English-Full-Base-*"
+      root-device-type    = "ebs"
+      virtualization-type = "hvm"
+    }
+    owners      = ["amazon"]
+    most_recent = true
+  }
+}
