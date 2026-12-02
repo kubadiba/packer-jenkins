@@ -16,5 +16,14 @@ pipeline {
                 sh 'packer init "$TEMPLATE_FILE"'
             }
         }
+
+        stage('Validate') {
+            steps {
+                withCredentials([file(credentialsId: 'packer-creds', variable: 'PKR_VARS')]) {
+                    sh 'packer fmt -check "$TEMPLATE_FILE"'
+                    sh 'packer validate -var-file="$PKR_VARS" "$TEMPLATE_FILE"'
+                }
+            }
+        }
     }
 }
