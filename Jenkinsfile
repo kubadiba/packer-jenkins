@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     parameters {
-        choice(name: 'TEMPLATE', choices: ['linux/nginx', 'windows/iis'], description: 'Що збирати')
+        choice(name: 'TEMPLATE', choices: ['linux/nginx', 'windows/iis', 'linux/mariadb', 'linux/minecraft-java'], description: 'Що збирати')
         booleanParam(name: 'RUN_BUILD', defaultValue: false, description: 'Запустити packer build')
     }
 
