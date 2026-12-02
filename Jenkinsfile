@@ -34,5 +34,18 @@ pipeline {
                 }
             }
         }
+
+        stage('Copy') {
+            steps {
+                sh '''
+                    mkdir -p builds
+                    NAME=$(echo "$TEMPLATE" | tr / -)
+                    if [ -f manifest.json ]; then
+                        cp manifest.json "builds/$NAME-manifest.json"
+                    fi
+                    echo "$(date -Iseconds) build=$BUILD_NUMBER template=$TEMPLATE run_build=$RUN_BUILD" >> builds/history.log
+                '''
+            }
+        }
     }
 }
