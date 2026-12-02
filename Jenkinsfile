@@ -47,5 +47,20 @@ pipeline {
                 '''
             }
         }
+
+        stage('Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'github-token', usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+                    sh '''
+                        git config user.name "jenkins"
+                        git config user.email "jenkins@localhost"
+                        git checkout -B builds
+                        git add builds/
+                        git commit -m "Jenkins build $BUILD_NUMBER: $TEMPLATE" || true
+                        git push -f "https://${GH_USER}:${GH_TOKEN}@github.com/kubadiba/packer-jenkins.git" HEAD:builds
+                    '''
+                }
+            }
+        }
     }
 }
