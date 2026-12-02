@@ -42,3 +42,46 @@ source "amazon-ebs" "mariadb" {
     most_recent = true
   }
 }
+
+build {
+  sources = ["source.amazon-ebs.mariadb"]
+
+  provisioner "shell" {
+    script = "${path.root}/install-mariadb.sh"
+  }
+
+  provisioner "file" {
+    source      = "${path.root}/init-mariadb-creds.sh"
+    destination = "/tmp/init-mariadb-creds.sh"
+  }
+
+  provisioner "shell" {
+    inline = [
+      "sudo cloud-init clean --logs",
+      "sudo mkdir -p /var/lib/cloud/scripts/per-instance",
+      "sudo install -o root -g root -m 0755 /tmp/init-mariadb-creds.sh /var/lib/cloud/scripts/per-instance/init-mariadb-creds.sh",
+      "sudo rm -f /tmp/init-mariadb-creds.sh"
+    ]
+  }
+
+  provisioner "shell" {
+    inline = [
+      "mariadb --version",
+      "systemctl is-enabled mariadb",
+      "test -x /var/lib/cloud/scripts/per-instance/init-mariadb-creds.sh",
+      "ls -al /var/lib/cloud/scripts/per-instance"
+    ]
+  }
+
+  provisioner "shell" {
+    inline = [
+      "sudo apt-get clean",
+      "rm -f ~/.bash_history",
+      "sudo rm -f /root/.bash_history"
+    ]
+  }
+
+  post-processor "manifest" {
+    output = "manifest.json"
+  }
+}
