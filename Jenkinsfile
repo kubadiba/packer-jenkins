@@ -7,7 +7,7 @@ pipeline {
     }
 
     environment {
-        TEMPLATE_FILE = "shablons/amazon/${params.TEMPLATE}.pkr.hcl"
+        TEMPLATE_FILE = "shablons/amazon/${params.TEMPLATE}/${params.TEMPLATE.split('/')[1]}.pkr.hcl"
     }
 
     stages {
