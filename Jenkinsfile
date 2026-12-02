@@ -25,5 +25,14 @@ pipeline {
                 }
             }
         }
+
+        stage('Build') {
+            when { expression { params.RUN_BUILD } }
+            steps {
+                withCredentials([file(credentialsId: 'packer-creds', variable: 'PKR_VARS')]) {
+                    sh 'packer build -var-file="$PKR_VARS" "$TEMPLATE_FILE"'
+                }
+            }
+        }
     }
 }
