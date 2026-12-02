@@ -42,3 +42,33 @@ source "amazon-ebs" "minecraft" {
     most_recent = true
   }
 }
+
+build {
+  sources = ["source.amazon-ebs.minecraft"]
+
+  provisioner "shell" {
+    script = "${path.root}/minecraft-java.sh"
+  }
+
+  provisioner "shell" {
+    inline = [
+      "java -version",
+      "systemctl is-enabled minecraft",
+      "test -s /opt/minecraft/server/server.jar",
+      "grep -q 'eula=true' /opt/minecraft/server/eula.txt",
+      "test -d /opt/minecraft/server/world"
+    ]
+  }
+
+  provisioner "shell" {
+    inline = [
+      "sudo apt-get clean",
+      "rm -f ~/.bash_history",
+      "sudo rm -f /root/.bash_history"
+    ]
+  }
+
+  post-processor "manifest" {
+    output = "manifest.json"
+  }
+}
