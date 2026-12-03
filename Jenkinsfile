@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     parameters {
-        choice(name: 'TEMPLATE', choices: ['linux/nginx', 'windows/iis', 'linux/mariadb', 'linux/minecraft-java', 'windows/mariadb'], description: 'What to Collect')
+        choice(name: 'TEMPLATE', choices: ['linux/nginx', 'windows/iis', 'linux/mariadb', 'linux/minecraft-java', 'windows/mariadb', 'windows/minecraft-java'], description: 'What to Collect')
         booleanParam(name: 'RUN_BUILD', defaultValue: false, description: 'Run packer build')
     }
 
