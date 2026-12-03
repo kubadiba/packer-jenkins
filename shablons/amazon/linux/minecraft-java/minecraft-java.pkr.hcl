@@ -54,9 +54,10 @@ build {
     inline = [
       "java -version",
       "systemctl is-enabled minecraft",
-      "test -s /opt/minecraft/server/server.jar",
-      "grep -q 'eula=true' /opt/minecraft/server/eula.txt",
-      "test -d /opt/minecraft/server/world"
+      "sudo tail -n 5 /opt/minecraft/server/server.out",
+      "sudo test -s /opt/minecraft/server/server.jar",
+      "sudo grep -q 'eula=true' /opt/minecraft/server/eula.txt",
+      "sudo test -d /opt/minecraft/server/world"
     ]
   }
 
