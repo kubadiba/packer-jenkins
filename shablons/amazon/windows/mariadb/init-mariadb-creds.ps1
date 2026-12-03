@@ -14,7 +14,9 @@ function New-RandomPassword {
     -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
 }
 
-$mysql = (Get-ChildItem "C:\Program Files\MariaDB*\bin\mysql.exe" | Select-Object -First 1).FullName
+$mysql = Get-ChildItem "C:\Program Files\MariaDB*\bin" -Include "mariadb.exe","mysql.exe" -Recurse |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $mysql) { throw "MariaDB client was not found" }
 
 for ($i = 1; $i -le 30; $i++) {
     & $mysql -u root -e "SELECT 1;" 2>$null

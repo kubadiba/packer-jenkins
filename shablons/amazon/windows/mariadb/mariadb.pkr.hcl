@@ -73,7 +73,7 @@ build {
 
   provisioner "powershell" {
     inline = [
-      "Get-Service -Name 'MariaDB*' | Format-Table Name, Status, StartType",
+      "Get-CimInstance Win32_Service | Where-Object { $_.PathName -like '*mysqld*' } | Format-Table Name, State, StartMode",
       "Get-ScheduledTask -TaskName 'InitMariaDBCreds' | Format-Table TaskName, State",
       "if (-not (Test-Path 'C:\\ProgramData\\mariadb-init\\init-mariadb-creds.ps1')) { throw 'Init script missing' }"
     ]
