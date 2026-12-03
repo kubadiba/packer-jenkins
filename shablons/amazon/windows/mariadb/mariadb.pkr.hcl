@@ -26,7 +26,7 @@ source "amazon-ebs" "mariadb" {
   access_key            = var.aws_access_key
   secret_key            = var.aws_secret_key
   region                = var.region
-  instance_type         = "t3.medium"
+  instance_type         = "t3.micro"
   ami_name              = "mariadb-windows"
   force_deregister      = true
   force_delete_snapshot = true
