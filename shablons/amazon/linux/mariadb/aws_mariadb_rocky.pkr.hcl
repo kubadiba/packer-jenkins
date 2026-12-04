@@ -27,18 +27,18 @@ source "amazon-ebs" "mariadb" {
   secret_key            = var.aws_secret_key
   region                = var.region
   instance_type         = "t3.small"
-  ssh_username          = "ubuntu"
-  ami_name              = "mariadb-ubuntu"
+  ssh_username          = "rocky"
+  ami_name              = "mariadb-rocky"
   force_deregister      = true
   force_delete_snapshot = true
 
   source_ami_filter {
     filters = {
-      name                = "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
+      name                = "Rocky-9-EC2-Base-9.*x86_64*"
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }
-    owners      = ["099720109477"]
+    owners      = ["792107900819"]
     most_recent = true
   }
 }
@@ -66,7 +66,7 @@ build {
 
   provisioner "shell" {
     inline = [
-      "mariadb --version",
+      "(mariadb --version || mysql --version)",
       "systemctl is-enabled mariadb",
       "test -x /var/lib/cloud/scripts/per-instance/init-mariadb-creds.sh",
       "ls -al /var/lib/cloud/scripts/per-instance"
@@ -75,7 +75,6 @@ build {
 
   provisioner "shell" {
     inline = [
-      "sudo apt-get clean",
       "rm -f ~/.bash_history",
       "sudo rm -f /root/.bash_history"
     ]
