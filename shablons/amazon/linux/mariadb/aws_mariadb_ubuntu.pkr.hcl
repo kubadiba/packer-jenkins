@@ -75,7 +75,6 @@ build {
 
   provisioner "shell" {
     inline = [
-      "sudo apt-get clean",
       "rm -f ~/.bash_history",
       "sudo rm -f /root/.bash_history"
     ]

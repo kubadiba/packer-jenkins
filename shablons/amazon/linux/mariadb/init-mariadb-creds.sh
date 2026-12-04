@@ -3,6 +3,7 @@ set -euo pipefail
 
 LOCK_FILE="/var/lib/mariadb-creds-initialized"
 CRED_FILE="/root/mariadb_credentials.txt"
+DB_CLI=$(command -v mariadb || command -v mysql)
 
 if [[ -f "$LOCK_FILE" ]] && [[ "$(cat "$LOCK_FILE")" == "1" ]]; then
   exit 0
@@ -19,7 +20,7 @@ DB_USER="dbadmin"
 DB_PASS=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 20)
 ROOT_PASS=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 20)
 
-mariadb -u root <<EOF
+"$DB_CLI" -u root <<EOF
 ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('${ROOT_PASS}');
 CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS}';
 GRANT ALL PRIVILEGES ON *.* TO '${DB_USER}'@'localhost' WITH GRANT OPTION;
