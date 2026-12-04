@@ -26,7 +26,7 @@ source "amazon-ebs" "minecraft" {
   access_key            = var.aws_access_key
   secret_key            = var.aws_secret_key
   region                = var.region
-  instance_type         = "t3.micro"
+  instance_type         = "t3.small"
   ami_name              = "minecraft-java-windows"
   force_deregister      = true
   force_delete_snapshot = true
