@@ -38,7 +38,7 @@ pipeline {
             steps {
                 withCredentials([file(credentialsId: 'packer-creds', variable: 'PKR_VARS')]) {
                     sh 'packer fmt -check "$TEMPLATE_FILE"'
-                    sh 'cp "$PKR_VARS" creds.pkrvars.hcl && packer validate -var-file=creds.pkrvars.hcl "$TEMPLATE_FILE"; rc=$?; rm -f creds.pkrvars.hcl; exit $rc'
+                    sh 'rm -f creds.pkrvars.hcl && cp "$PKR_VARS" creds.pkrvars.hcl && packer validate -var-file=creds.pkrvars.hcl "$TEMPLATE_FILE"; rc=$?; rm -f creds.pkrvars.hcl; exit $rc'
                 }
             }
         }
@@ -47,7 +47,7 @@ pipeline {
             when { expression { params.RUN_BUILD } }
             steps {
                 withCredentials([file(credentialsId: 'packer-creds', variable: 'PKR_VARS')]) {
-                    sh 'cp "$PKR_VARS" creds.pkrvars.hcl && packer build -var-file=creds.pkrvars.hcl "$TEMPLATE_FILE"; rc=$?; rm -f creds.pkrvars.hcl; exit $rc'
+                    sh 'rm -f creds.pkrvars.hcl && cp "$PKR_VARS" creds.pkrvars.hcl && packer build -var-file=creds.pkrvars.hcl "$TEMPLATE_FILE"; rc=$?; rm -f creds.pkrvars.hcl; exit $rc'
                 }
             }
         }
