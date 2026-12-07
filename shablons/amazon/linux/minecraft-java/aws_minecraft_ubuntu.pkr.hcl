@@ -22,23 +22,32 @@ variable "region" {
   default = "eu-north-1"
 }
 
+locals {
+  distro        = "ubuntu"
+  ami_name      = "minecraft-java-${local.distro}"
+  instance_type = "t3.small"
+  ssh_username  = "ubuntu"
+  ami_filter    = "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
+  ami_owner     = "099720109477"
+}
+
 source "amazon-ebs" "minecraft" {
   access_key            = var.aws_access_key
   secret_key            = var.aws_secret_key
   region                = var.region
-  instance_type         = "t3.small"
-  ssh_username          = "ubuntu"
-  ami_name              = "minecraft-java-ubuntu"
+  instance_type         = local.instance_type
+  ssh_username          = local.ssh_username
+  ami_name              = local.ami_name
   force_deregister      = true
   force_delete_snapshot = true
 
   source_ami_filter {
     filters = {
-      name                = "ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"
+      name                = local.ami_filter
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }
-    owners      = ["099720109477"]
+    owners      = [local.ami_owner]
     most_recent = true
   }
 }
@@ -63,7 +72,6 @@ build {
 
   provisioner "shell" {
     inline = [
-      "sudo apt-get clean",
       "rm -f ~/.bash_history",
       "sudo rm -f /root/.bash_history"
     ]
