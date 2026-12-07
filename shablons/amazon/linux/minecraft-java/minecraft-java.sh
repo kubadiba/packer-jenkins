@@ -118,4 +118,4 @@ main() {
   configure_systemd_service
 }
 
-main "$@"`
+main "$@"
