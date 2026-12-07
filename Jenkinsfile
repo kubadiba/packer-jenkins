@@ -2,7 +2,24 @@ pipeline {
     agent any
 
     parameters {
-        choice(name: 'TEMPLATE', choices: ['linux/nginx', 'windows/iis', 'linux/mariadb', 'linux/minecraft-java', 'windows/mariadb', 'windows/minecraft-java'], description: 'What to Collect')
+        choice(
+    name: 'TEMPLATE',
+    choices: [
+        'linux/nginx',
+        'windows/iis',
+        'linux/mariadb',
+        'linux/mariadb/aws_mariadb_ubuntu.pkr.hcl',
+        'linux/mariadb/aws_mariadb_debian.pkr.hcl',
+        'linux/mariadb/aws_mariadb_rhel.pkr.hcl',
+        'linux/mariadb/aws_mariadb_alma.pkr.hcl',
+        'linux/mariadb/aws_mariadb_rocky.pkr.hcl',
+        'linux/mariadb/aws_mariadb_suse.pkr.hcl',
+        'linux/minecraft-java',
+        'windows/mariadb',
+        'windows/minecraft-java'
+    ],
+    description: 'What to Collect'
+)
         booleanParam(name: 'RUN_BUILD', defaultValue: false, description: 'Run packer build')
     }
 
