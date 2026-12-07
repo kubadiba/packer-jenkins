@@ -24,7 +24,7 @@ pipeline {
     }
 
     environment {
-        TEMPLATE_FILE = "shablons/amazon/${params.TEMPLATE}/${params.TEMPLATE.split('/')[1]}.pkr.hcl"
+        TEMPLATE_FILE = "${params.TEMPLATE.endsWith('.pkr.hcl') ? "shablons/amazon/${params.TEMPLATE}" : "shablons/amazon/${params.TEMPLATE}/${params.TEMPLATE.tokenize('/').last()}.pkr.hcl"}"
     }
 
     stages {
