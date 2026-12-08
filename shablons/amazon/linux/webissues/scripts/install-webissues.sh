@@ -10,6 +10,7 @@ APACHE_USER=""
 VHOST_PATH=""
 
 wait_for_apt() {
+    cloud-init status --wait >/dev/null 2>&1 || true
     while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 \
        || fuser /var/lib/apt/lists/lock >/dev/null 2>&1; do
         sleep 3
