@@ -7,36 +7,59 @@ packer {
   }
 }
 
-variable "aws_region" {
+variable "aws_access_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "aws_secret_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "region" {
   type    = string
   default = "eu-north-1"
 }
 
-source "amazon-ebs" "ubuntu" {
-  ami_name      = "webissues-ubuntu-{{timestamp}}"
+locals {
+  distro        = "ubuntu"
+  ami_name      = "webissues-${local.distro}"
   instance_type = "t3.micro"
-  region        = var.aws_region
   ssh_username  = "ubuntu"
+  ami_filter    = "ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"
+  ami_owner     = "099720109477"
+}
+
+source "amazon-ebs" "webissues" {
+  access_key            = var.aws_access_key
+  secret_key            = var.aws_secret_key
+  region                = var.region
+  instance_type         = local.instance_type
+  ssh_username          = local.ssh_username
+  ami_name              = local.ami_name
+  force_deregister      = true
+  force_delete_snapshot = true
 
   source_ami_filter {
     filters = {
-      name                = "ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"
+      name                = local.ami_filter
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }
+    owners      = [local.ami_owner]
     most_recent = true
-    owners      = ["099720109477"]
   }
 
   tags = {
-    Name = "webissues-ubuntu"
-    OS   = "Ubuntu"
+    Name = local.ami_name
+    OS   = local.distro
   }
 }
 
 build {
-  name    = "webissues-ubuntu"
-  sources = ["source.amazon-ebs.ubuntu"]
+  name    = local.ami_name
+  sources = ["source.amazon-ebs.webissues"]
 
   provisioner "shell" {
     script          = "${path.root}/scripts/install-webissues.sh"
@@ -44,7 +67,7 @@ build {
   }
 
   post-processor "manifest" {
-    output     = "manifest-ubuntu.json"
+    output     = "manifest.json"
     strip_path = true
   }
 }
