@@ -19,6 +19,12 @@ pipeline {
         'linux/minecraft-java/aws_minecraft_alma.pkr.hcl',
         'linux/minecraft-java/aws_minecraft_rocky.pkr.hcl',
         'linux/minecraft-java/aws_minecraft_suse.pkr.hcl',
+        'linux/webissues/ubuntu.pkr.hcl',
+        'linux/webissues/debian.pkr.hcl',
+        'linux/webissues/rhel.pkr.hcl',
+        'linux/webissues/alma.pkr.hcl',
+        'linux/webissues/rocky.pkr.hcl',
+        'linux/webissues/suse.pkr.hcl',
         'windows/mariadb',
         'windows/minecraft-java'
     ],
