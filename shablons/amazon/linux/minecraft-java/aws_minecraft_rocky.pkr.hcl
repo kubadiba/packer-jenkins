@@ -27,7 +27,7 @@ locals {
   ami_name      = "minecraft-java-${local.distro}"
   instance_type = "t3.small"
   ssh_username  = "rocky"
-  ami_filter    = "Rocky-9-EC2-Base-*.x86_64-*"
+  ami_filter    = "Rocky-9-EC2-Base-9.*x86_64*"
   ami_owner     = "792107900819"
 }
 
