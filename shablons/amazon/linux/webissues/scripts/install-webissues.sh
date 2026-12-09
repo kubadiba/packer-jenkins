@@ -2,7 +2,7 @@
 set -euo pipefail
 
 WEB_DIR="/var/www/webissues"
-FALLBACK_URL="https://github.com/mimecorg/webissues/releases/download/v2.0.5/webissues-server-2.0.5.zip"
+REPO="mimecorg/webissues"
 INIT_SCRIPT="/var/lib/cloud/scripts/per-instance/01-webissues-init.sh"
 
 APACHE_SVC=""
@@ -78,25 +78,32 @@ install_packages() {
         done
 
         for attempt in 1 2 3 4 5; do
-            wait_for_zypper
-            zypper --non-interactive install -y \
-                apache2 \
-                mariadb \
-                php8 \
-                apache2-mod_php8 \
-                php8-mysql \
-                php8-gd \
-                php8-mbstring \
-                php8-xmlreader \
-                php8-xmlwriter \
-                php8-curl \
-                php8-zip \
-                curl \
-                unzip \
-                openssl && break
-            [ "$attempt" -eq 5 ] && exit 1
-            sleep 5
-        done
+        wait_for_zypper
+        zypper --non-interactive refresh && break
+        [ "${attempt}" -eq 5 ] && exit 1
+        sleep 5
+    done
+
+    for attempt in 1 2 3 4 5; do
+        wait_for_zypper
+        zypper --non-interactive install -y \
+            apache2 \
+            mariadb \
+            php8 \
+            apache2-mod_php8 \
+            php8-mysql \
+            php8-gd \
+            php8-mbstring \
+            php8-xmlreader \
+            php8-xmlwriter \
+            php8-curl \
+            php8-zip \
+            curl \
+            unzip \
+            openssl && break
+        [ "${attempt}" -eq 5 ] && exit 1
+        sleep 5
+    done
 
         a2enmod php8 || true
         APACHE_SVC="apache2"
@@ -109,18 +116,36 @@ install_packages() {
 }
 
 download_webissues() {
-    local download_url
-    local tmp_dir
-    local src_dir
+    local download_url=""
+    local latest_url=""
+    local tag=""
+    local version=""
+    local tmp_dir=""
+    local src_dir=""
 
     download_url=$(
-        curl -s https://api.github.com/repos/mimecorg/webissues/releases/latest \
-            | grep -oE 'https://[^"]+webissues-server-[0-9.]+\.zip' \
+        curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: packer-build" \
+            "https://api.github.com/repos/${REPO}/releases/latest" \
+            | grep -oE 'https://[^"]+webissues-server-[^"]+\.zip' \
             | head -n 1
     ) || true
 
     if [ -z "${download_url}" ]; then
-        download_url="${FALLBACK_URL}"
+        latest_url=$(
+            curl -fsSLI -o /dev/null -w '%{url_effective}' \
+                "https://github.com/${REPO}/releases/latest"
+        ) || true
+        tag="${latest_url##*/}"
+        version="${tag#v}"
+
+        if [ -n "${tag}" ] && [ "${tag}" != "latest" ]; then
+            download_url="https://github.com/${REPO}/releases/download/${tag}/webissues-server-${version}.zip"
+        fi
+    fi
+
+    if [ -z "${download_url}" ]; then
+        echo "Failed to resolve latest webissues-server release URL" >&2
+        exit 1
     fi
 
     tmp_dir=$(mktemp -d)
