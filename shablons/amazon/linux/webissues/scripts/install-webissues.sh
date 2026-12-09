@@ -2,7 +2,7 @@
 set -euo pipefail
 
 WEB_DIR="/var/www/webissues"
-FALLBACK_URL="https://github.com/mimecorg/webissues/releases/download/2.0.5/webissues-2.0.5.zip"
+FALLBACK_URL="https://github.com/mimecorg/webissues/releases/download/v2.0.5/webissues-server-2.0.5.zip"
 INIT_SCRIPT="/var/lib/cloud/scripts/per-instance/01-webissues-init.sh"
 
 APACHE_SVC=""
@@ -104,7 +104,7 @@ download_webissues() {
 
     download_url=$(
         curl -s https://api.github.com/repos/mimecorg/webissues/releases/latest \
-            | grep -oE 'https://[^"]+webissues-[0-9.]+\.zip' \
+            | grep -oE 'https://[^"]+webissues-server-[0-9.]+\.zip' \
             | head -n 1
     ) || true
 
