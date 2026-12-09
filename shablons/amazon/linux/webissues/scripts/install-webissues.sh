@@ -18,8 +18,10 @@ wait_for_apt() {
 }
 
 wait_for_zypper() {
+    cloud-init status --wait >/dev/null 2>&1 || true
     while pgrep -x zypper >/dev/null 2>&1 \
-       || pgrep -x packagekitd >/dev/null 2>&1; do
+       || pgrep -x packagekitd >/dev/null 2>&1 \
+       || { [ -f /var/run/zypp.pid ] && kill -0 "$(cat /var/run/zypp.pid 2>/dev/null)" >/dev/null 2>&1; }; do
         sleep 3
     done
 }
@@ -68,24 +70,33 @@ install_packages() {
         VHOST_PATH="/etc/httpd/conf.d/webissues.conf"
 
     elif command -v zypper >/dev/null 2>&1; then
-        wait_for_zypper
-        zypper --non-interactive refresh
-        wait_for_zypper
-        zypper --non-interactive install -y \
-            apache2 \
-            mariadb \
-            php8 \
-            apache2-mod_php8 \
-            php8-mysql \
-            php8-gd \
-            php8-mbstring \
-            php8-xmlreader \
-            php8-xmlwriter \
-            php8-curl \
-            php8-zip \
-            curl \
-            unzip \
-            openssl
+        for attempt in 1 2 3 4 5; do
+            wait_for_zypper
+            zypper --non-interactive refresh && break
+            [ "$attempt" -eq 5 ] && exit 1
+            sleep 5
+        done
+
+        for attempt in 1 2 3 4 5; do
+            wait_for_zypper
+            zypper --non-interactive install -y \
+                apache2 \
+                mariadb \
+                php8 \
+                apache2-mod_php8 \
+                php8-mysql \
+                php8-gd \
+                php8-mbstring \
+                php8-xmlreader \
+                php8-xmlwriter \
+                php8-curl \
+                php8-zip \
+                curl \
+                unzip \
+                openssl && break
+            [ "$attempt" -eq 5 ] && exit 1
+            sleep 5
+        done
 
         a2enmod php8 || true
         APACHE_SVC="apache2"
