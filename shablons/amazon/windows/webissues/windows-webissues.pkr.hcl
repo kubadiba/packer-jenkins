@@ -60,6 +60,13 @@ build {
   sources = ["source.amazon-ebs.windows_webissues"]
 
   provisioner "powershell" {
+    scripts = [
+      "${path.root}/scripts/install-webissues.ps1",
+      "${path.root}/scripts/configure-webissues.ps1"
+    ]
+  }
+
+  provisioner "powershell" {
     inline = [
       "C:\\ProgramData\\Amazon\\EC2Launch\\EC2Launch.exe sysprep --shutdown"
     ]
