@@ -25,7 +25,7 @@ variable "region" {
 locals {
   distro        = "rhel"
   ami_name      = "webissues-${local.distro}"
-  instance_type = "t3.micro"
+  instance_type = "t3.small"
   ssh_username  = "ec2-user"
   ami_filter    = "RHEL-9.*_HVM-*-x86_64-*-Hourly2-GP3"
   ami_owner     = "309956199498"
