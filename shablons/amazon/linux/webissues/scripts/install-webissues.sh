@@ -106,8 +106,7 @@ download_webissues() {
         curl -s https://api.github.com/repos/mimecorg/webissues/releases/latest \
             | grep -oE 'https://[^"]+webissues-[0-9.]+\.zip' \
             | head -n 1
-            || true
-    )
+    ) || true
 
     if [ -z "${download_url}" ]; then
         download_url="${FALLBACK_URL}"
