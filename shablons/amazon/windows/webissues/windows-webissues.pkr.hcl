@@ -1,36 +1,35 @@
 packer {
   required_plugins {
     amazon = {
-      version = ">= 1.2.8"
       source  = "github.com/hashicorp/amazon"
+      version = ">= 1.3.0"
     }
   }
 }
 
-variable "aws_region" {
+variable "aws_access_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "aws_secret_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "region" {
   type    = string
   default = "eu-north-1"
 }
 
-variable "instance_type" {
-  type    = string
-  default = "t3.medium"
-}
-
 source "amazon-ebs" "windows_webissues" {
-  region        = var.aws_region
-  instance_type = var.instance_type
-  ami_name      = "webissues-windows-{{timestamp}}"
-
-  source_ami_filter {
-    filters = {
-      name                = "Windows_Server-2022-English-Full-Base-*"
-      root-device-type    = "ebs"
-      virtualization-type = "hvm"
-    }
-    owners      = ["801119661308"]
-    most_recent = true
-  }
+  access_key            = var.aws_access_key
+  secret_key            = var.aws_secret_key
+  region                = var.region
+  instance_type         = "t3.medium"
+  ami_name              = "webissues-windows"
+  force_deregister      = true
+  force_delete_snapshot = true
 
   communicator   = "winrm"
   winrm_username = "Administrator"
@@ -50,6 +49,16 @@ source "amazon-ebs" "windows_webissues" {
     </powershell>
   EOF
 
+  source_ami_filter {
+    filters = {
+      name                = "Windows_Server-2022-English-Full-Base-*"
+      root-device-type    = "ebs"
+      virtualization-type = "hvm"
+    }
+    owners      = ["amazon"]
+    most_recent = true
+  }
+
   tags = {
     Name        = "webissues-windows"
     Environment = "automated-build"
@@ -68,7 +77,12 @@ build {
 
   provisioner "powershell" {
     inline = [
-      "C:\\ProgramData\\Amazon\\EC2Launch\\EC2Launch.exe sysprep --shutdown"
+      "& 'C:\\Program Files\\Amazon\\EC2Launch\\ec2launch.exe' reset --block",
+      "& 'C:\\Program Files\\Amazon\\EC2Launch\\ec2launch.exe' sysprep --block"
     ]
+  }
+
+  post-processor "manifest" {
+    output = "manifest.json"
   }
 }
