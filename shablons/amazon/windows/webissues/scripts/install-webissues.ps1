@@ -16,8 +16,23 @@ choco install php --version=8.3.14 -y --no-progress
 choco install apache-httpd -y --no-progress
 
 Write-Host "[3/3] Downloading WebIssues..."
-$release = Invoke-RestMethod -Uri "https://api.github.com/repos/mimecorg/webissues/releases/latest" -Headers @{ "User-Agent" = "Packer" }
-$zipAsset = $release.assets | Where-Object { $_.name -match '^webissues-[0-9.]+\.zip$' } | Select-Object -First 1
+$headers = @{
+    "Accept"     = "application/vnd.github+json"
+    "User-Agent" = "Packer"
+}
+$releases = Invoke-RestMethod -Uri "https://api.github.com/repos/mimecorg/webissues/releases" -Headers $headers
+$targetRelease = $releases |
+    Where-Object { -not $_.draft -and -not $_.prerelease -and ($_.assets | Where-Object { $_.name -match '^webissues-server-.*\.zip$' }) } |
+    Select-Object -First 1
+
+if (-not $targetRelease) {
+    throw "Failed to find a WebIssues release containing webissues-server zip asset"
+}
+
+$zipAsset = $targetRelease.assets | Where-Object { $_.name -match '^webissues-server-.*\.zip$' } | Select-Object -First 1
+if (-not $zipAsset -or [string]::IsNullOrWhiteSpace($zipAsset.browser_download_url)) {
+    throw "Failed to resolve webissues-server zip download URL"
+}
 
 $tmpDir = "$env:TEMP\webissues"
 New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
@@ -31,7 +46,7 @@ New-Item -ItemType Directory -Path $webRoot -Force | Out-Null
 $extractedFolder = Get-ChildItem "$tmpDir\unzipped" -Directory | Select-Object -First 1
 Copy-Item "$($extractedFolder.FullName)\*" -Destination $webRoot -Recurse -Force
 
-$exeAsset = $release.assets | Where-Object { $_.name -match 'win(32|64)\.exe$' } | Select-Object -First 1
+$exeAsset = $targetRelease.assets | Where-Object { $_.name -match 'win(32|64)\.exe$' } | Select-Object -First 1
 if ($exeAsset) {
     $installer = "$tmpDir\$($exeAsset.name)"
     Invoke-WebRequest -Uri $exeAsset.browser_download_url -OutFile $installer -UseBasicParsing
