@@ -26,7 +26,8 @@ pipeline {
         'linux/webissues/rocky.pkr.hcl',
         'linux/webissues/suse.pkr.hcl',
         'windows/mariadb',
-        'windows/minecraft-java'
+        'windows/minecraft-java',
+        'windows/webissues/windows-webissues.pkr.hcl'
     ],
     description: 'What to Collect'
 )
