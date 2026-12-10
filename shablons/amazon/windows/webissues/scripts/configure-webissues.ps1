@@ -23,11 +23,15 @@ $ini = $ini -replace 'post_max_size = 8M', 'post_max_size = 64M'
 Set-Content $phpIni $ini -Encoding ASCII
 
 Write-Host "[2/5] Configuring Apache..."
-$apacheSvc = Get-CimInstance Win32_Service | Where-Object { $_.Name -like "Apache*" } | Select-Object -First 1
-$httpdExe  = ($apacheSvc.PathName -replace '"', '') -replace '\s+-k\s+runservice.*$', ''
-$apacheDir = Split-Path -Parent (Split-Path -Parent $httpdExe)
-$httpdConf = Join-Path $apacheDir "conf\httpd.conf"
-$phpDll    = (Get-ChildItem -Path $phpDir -Filter "php*apache2_4.dll" | Select-Object -First 1).FullName
+$apacheSvc  = Get-CimInstance Win32_Service | Where-Object { $_.Name -like "Apache*" } | Select-Object -First 1
+$httpdExe   = ($apacheSvc.PathName -replace '"', '') -replace '\s+-k\s+runservice.*$', ''
+$apacheDir  = Split-Path -Parent (Split-Path -Parent $httpdExe)
+$httpdConf  = Join-Path $apacheDir "conf\httpd.conf"
+$phpDllItem = Get-ChildItem -Path $phpDir -Filter "php*apache2_4.dll" | Select-Object -First 1
+if (-not $phpDllItem) {
+    throw "php*apache2_4.dll not found in $phpDir"
+}
+$phpDll = $phpDllItem.FullName
 
 $phpDirFwd  = $phpDir -replace '\\', '/'
 $phpDllFwd  = $phpDll -replace '\\', '/'
@@ -47,6 +51,11 @@ AddHandler application/x-httpd-php .php
 PHPIniDir "$phpDirFwd"
 "@
 Set-Content $httpdConf $conf -Encoding ASCII
+
+& $httpdExe -t
+if ($LASTEXITCODE -ne 0) {
+    throw "Apache configuration test failed"
+}
 
 $apacheSvc = Get-Service Apache* | Select-Object -First 1
 Set-Service $apacheSvc.Name -StartupType Automatic
