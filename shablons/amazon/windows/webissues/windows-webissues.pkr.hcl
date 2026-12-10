@@ -35,17 +35,21 @@ source "amazon-ebs" "windows_webissues" {
   winrm_username = "Administrator"
   winrm_use_ssl  = true
   winrm_insecure = true
-  winrm_timeout  = "15m"
+  winrm_timeout  = "25m"
 
   user_data = <<-EOF
     <powershell>
-    winrm quickconfig -quiet
-    winrm set winrm/config/service '@{AllowUnencrypted="true"}'
-    winrm set winrm/config/service/auth '@{Basic="true"}'
-    netsh advfirewall firewall add rule name="WinRM-HTTP" dir=in localport=5985 protocol=TCP action=allow
+    Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue
+    winrm quickconfig -quiet -force
+    Set-Item -Path WSMan:\localhost\Service\AllowUnencrypted -Value $true
+    Set-Item -Path WSMan:\localhost\Service\Auth\Basic -Value $true
+    Get-ChildItem WSMan:\LocalMachine\Listener | Where-Object { $_.Keys -contains "Transport=HTTPS" } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     $Cert = New-SelfSignedCertificate -CertstoreLocation Cert:\LocalMachine\My -DnsName "packer"
     New-Item -Path WSMan:\LocalMachine\Listener -Transport HTTPS -Address * -CertificateThumbPrint $Cert.Thumbprint -Force
-    netsh advfirewall firewall add rule name="WinRM-HTTPS" dir=in localport=5986 protocol=TCP action=allow
+    netsh advfirewall firewall add rule name="WinRM-HTTP" dir=in localport=5985 protocol=TCP profile=any action=allow
+    netsh advfirewall firewall add rule name="WinRM-HTTPS" dir=in localport=5986 protocol=TCP profile=any action=allow
+    Set-Service -Name WinRM -StartupType Automatic
+    Restart-Service -Name WinRM -Force
     </powershell>
   EOF
 
