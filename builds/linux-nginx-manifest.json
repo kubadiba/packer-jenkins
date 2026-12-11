@@ -44,7 +44,16 @@
       "artifact_id": "eu-north-1:ami-0786deedeb527e69a",
       "packer_run_uuid": "0ebff692-0405-60bc-7143-6a04e8fa412a",
       "custom_data": null
+    },
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796991187,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-078b3b5d09e6e9d2d",
+      "packer_run_uuid": "48403203-ad91-aeeb-a8dc-c149515b9594",
+      "custom_data": null
     }
   ],
-  "last_run_uuid": "0ebff692-0405-60bc-7143-6a04e8fa412a"
+  "last_run_uuid": "48403203-ad91-aeeb-a8dc-c149515b9594"
 }
