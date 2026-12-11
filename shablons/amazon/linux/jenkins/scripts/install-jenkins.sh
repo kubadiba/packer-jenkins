@@ -98,24 +98,35 @@ apt_get() {
 }
 
 install_jenkins_apt_keyring() {
-  local tmp_dir key_url keyring_tmp
+  local tmp_dir keyring_tmp gpg_home key_url
   tmp_dir="$(mktemp -d)"
   keyring_tmp="${tmp_dir}/jenkins.gpg"
+  gpg_home="${tmp_dir}/gnupg"
+  mkdir -p "$gpg_home"
+  chmod 700 "$gpg_home"
 
   sudo install -m 0755 -d "$(dirname "$APT_KEYRING_PATH")"
 
   for key_url in \
     "${JENKINS_REPO_BASE_URL}/debian-stable/jenkins.io-2023.key" \
     "${JENKINS_REPO_BASE_URL}/debian-stable/jenkins.io.key"; do
-    if curl -fsSL "$key_url" | gpg --dearmor --yes -o "$keyring_tmp" 2>/dev/null && [[ -s "$keyring_tmp" ]]; then
+    if curl -fsSL "$key_url" | GNUPGHOME="$gpg_home" gpg --dearmor --yes -o "$keyring_tmp" 2>/dev/null && [[ -s "$keyring_tmp" ]]; then
       sudo install -m 0644 "$keyring_tmp" "$APT_KEYRING_PATH"
       rm -rf "$tmp_dir"
       return 0
     fi
   done
 
+  if GNUPGHOME="$gpg_home" gpg --batch --yes --keyserver hkps://keyserver.ubuntu.com --recv-keys "7198F4B714ABFC68" 2>/dev/null \
+    && GNUPGHOME="$gpg_home" gpg --batch --yes --export "7198F4B714ABFC68" > "$keyring_tmp" \
+    && [[ -s "$keyring_tmp" ]]; then
+    sudo install -m 0644 "$keyring_tmp" "$APT_KEYRING_PATH"
+    rm -rf "$tmp_dir"
+    return 0
+  fi
+
   rm -rf "$tmp_dir"
-  die "Failed to download and dearmor Jenkins APT signing key"
+  return 1
 }
 
 install_jdk_on_debian() {
