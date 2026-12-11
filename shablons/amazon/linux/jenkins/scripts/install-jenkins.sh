@@ -6,35 +6,21 @@ readonly DEFAULT_JDK_VERSION="21"
 readonly JENKINS_PORT="8080"
 readonly JENKINS_WAR_PATH="/usr/share/java/jenkins.war"
 readonly JENKINS_REPO_BASE_URL="https://pkg.jenkins.io"
-readonly JENKINS_REPO_KEY_NAME="jenkins.io-2023.key"
-readonly JENKINS_GPG_KEY_ID="7198F4B714ABFC68"
 readonly APT_KEYRING_PATH="/usr/share/keyrings/jenkins-keyring.gpg"
 readonly APT_SOURCE_LIST_PATH="/etc/apt/sources.list.d/jenkins.list"
-
-ensure_jenkins_apt_keyring() {
-  sudo install -m 0755 -d "$(dirname "${APT_KEYRING_PATH}")"
-  curl -fsSL "${JENKINS_REPO_BASE_URL}/debian-stable/${JENKINS_REPO_KEY_NAME}" \
-    | sudo gpg --dearmor --yes -o "${APT_KEYRING_PATH}"
-  if ! gpg --show-keys "${APT_KEYRING_PATH}" 2>/dev/null | grep -q "${JENKINS_GPG_KEY_ID}"; then
-    sudo gpg --batch --yes --keyserver keyserver.ubuntu.com --recv-keys "${JENKINS_GPG_KEY_ID}" || true
-    sudo gpg --batch --yes --export "${JENKINS_GPG_KEY_ID}" | sudo tee "${APT_KEYRING_PATH}" >/dev/null
-  fi
-}
 readonly APT_LOCK_TIMEOUT_SECONDS=120
 readonly PACKAGE_MANAGER_POLL_INTERVAL_SECONDS=5
 readonly STARTUP_CHECK_ATTEMPTS=30
 readonly STARTUP_CHECK_INTERVAL_SECONDS=2
-
 
 log() {
   echo "==> $*"
 }
 
 die() {
-  echo "ПОМИЛКА: $*" >&2
+  echo "ERROR: $*" >&2
   exit 1
 }
-
 
 load_os_release() {
   source /etc/os-release
@@ -54,158 +40,157 @@ is_suse_family() {
   [[ "$OS_ID" == "sles" || "$OS_ID" == opensuse* || "$OS_ID_LIKE" == *"suse"* ]]
 }
 
-
 read_war_manifest_major_version() {
   local field_name="$1"
+  [[ -f "$JENKINS_WAR_PATH" ]] || return 0
 
   unzip -p "$JENKINS_WAR_PATH" META-INF/MANIFEST.MF 2>/dev/null \
     | tr -d '\r' \
     | awk -F': ' -v field="$field_name" '$1 == field {print $2}' \
+    | sed -E 's/^1\.//' \
     | cut -d'.' -f1 \
-    || true
+    | grep -E '^[0-9]+$' \
+    | head -n 1 || true
 }
 
-detect_required_jdk_from_war() {
+detect_required_jdk_version() {
   local jdk_version=""
 
-  if [[ -f "$JENKINS_WAR_PATH" ]]; then
-    jdk_version=$(read_war_manifest_major_version "Minimum-Java-Version")
+  jdk_version="$(read_war_manifest_major_version "Minimum-Java-Version")"
+  if [[ -z "$jdk_version" ]]; then
+    jdk_version="$(read_war_manifest_major_version "Build-Jdk-Spec")"
+  fi
 
-    if [[ -z "$jdk_version" ]]; then
-      jdk_version=$(read_war_manifest_major_version "Build-Jdk-Spec")
-    fi
+  if [[ -z "$jdk_version" && -x "$(command -v apt-cache || true)" ]]; then
+    jdk_version="$(
+      apt-cache show jenkins 2>/dev/null \
+        | awk -F': ' '/^Depends:/ {print $2}' \
+        | grep -oE 'openjdk-[0-9]+|java[0-9]+' \
+        | grep -oE '[0-9]+' \
+        | sort -rn \
+        | head -n 1 || true
+    )"
   fi
 
   echo "${jdk_version:-$DEFAULT_JDK_VERSION}"
 }
 
-set_default_java() {
+set_java_alternative_if_present() {
   local jdk_version="$1"
-  local alternatives_command="$2"
-  shift 2
-  local search_directories=("$@")
-  local java_binary
+  local cmd_name="$2"
+  local candidate=""
 
-  java_binary=$(
-    find "${search_directories[@]}" -maxdepth 3 -type f -name java 2>/dev/null \
-      | grep "java-${jdk_version}" \
-      | head -n 1 \
-      || true
-  )
+  command -v "$cmd_name" >/dev/null 2>&1 || return 0
 
-  if [[ -n "$java_binary" ]]; then
-    sudo "$alternatives_command" --set java "$java_binary" || true
+  candidate="$(
+    find /usr/lib/jvm /usr/lib64/jvm -maxdepth 4 -type f -name java 2>/dev/null \
+      | grep -E "(java|openjdk|temurin|jdk)[^/]*-?${jdk_version}" \
+      | head -n 1 || true
+  )"
+
+  if [[ -n "$candidate" ]]; then
+    sudo "$cmd_name" --set java "$candidate" || true
   fi
 }
-
 
 apt_get() {
   sudo apt-get -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT_SECONDS" "$@"
 }
 
-add_jenkins_apt_repository() {
+install_jenkins_apt_keyring() {
+  local tmp_dir key_url keyring_tmp
+  tmp_dir="$(mktemp -d)"
+  keyring_tmp="${tmp_dir}/jenkins.gpg"
+
   sudo install -m 0755 -d "$(dirname "$APT_KEYRING_PATH")"
 
-  curl -fsSL "${JENKINS_REPO_BASE_URL}/debian-stable/${JENKINS_REPO_KEY_NAME}" \
-    | sudo tee "$APT_KEYRING_PATH" > /dev/null
-
-  echo "deb [signed-by=${APT_KEYRING_PATH}] ${JENKINS_REPO_BASE_URL}/debian-stable binary/" \
-    | sudo tee "$APT_SOURCE_LIST_PATH" > /dev/null
-}
-
-list_jdk_versions_required_by_jenkins() {
-  apt-cache show jenkins \
-    | awk -F': ' '/^Depends:/ {print $2}' \
-    | grep -oE 'java[0-9]+' \
-    | sed 's/java//' \
-    | sort -rn \
-    | uniq \
-    || true
-}
-
-pick_newest_jdk_available_in_apt() {
-  local jdk_version
-
-  for jdk_version in $(list_jdk_versions_required_by_jenkins); do
-    if apt-cache show "openjdk-${jdk_version}-jre-headless" >/dev/null 2>&1; then
-      echo "$jdk_version"
-      return
+  for key_url in \
+    "${JENKINS_REPO_BASE_URL}/debian-stable/jenkins.io-2023.key" \
+    "${JENKINS_REPO_BASE_URL}/debian-stable/jenkins.io.key"; do
+    if curl -fsSL "$key_url" | gpg --dearmor --yes -o "$keyring_tmp" 2>/dev/null && [[ -s "$keyring_tmp" ]]; then
+      sudo install -m 0644 "$keyring_tmp" "$APT_KEYRING_PATH"
+      rm -rf "$tmp_dir"
+      return 0
     fi
   done
 
-  echo "$DEFAULT_JDK_VERSION"
+  rm -rf "$tmp_dir"
+  die "Failed to download and dearmor Jenkins APT signing key"
+}
+
+install_jdk_on_debian() {
+  local jdk_version="$1"
+  local pkg="openjdk-${jdk_version}-jre-headless"
+
+  if apt-cache show "$pkg" >/dev/null 2>&1; then
+    apt_get install -y "$pkg"
+    return 0
+  fi
+
+  log "Package ${pkg} not found, falling back to openjdk-${DEFAULT_JDK_VERSION}-jre-headless"
+  apt_get install -y "openjdk-${DEFAULT_JDK_VERSION}-jre-headless"
 }
 
 install_on_debian_family() {
   apt_get update
   apt_get install -y ca-certificates curl gnupg fontconfig unzip
 
-  add_jenkins_apt_repository
+  install_jenkins_apt_keyring
+  echo "deb [signed-by=${APT_KEYRING_PATH}] ${JENKINS_REPO_BASE_URL}/debian-stable binary/" \
+    | sudo tee "$APT_SOURCE_LIST_PATH" >/dev/null
+
   apt_get update
+  apt_get install -y --no-install-recommends jenkins
 
   local jdk_version
-  jdk_version=$(pick_newest_jdk_available_in_apt)
+  jdk_version="$(detect_required_jdk_version)"
   log "Detected required JDK version: ${jdk_version}"
 
-  apt_get install -y "openjdk-${jdk_version}-jre-headless" jenkins
-}
-
-
-add_jenkins_dnf_repository() {
-  sudo curl -fsSL "${JENKINS_REPO_BASE_URL}/redhat-stable/jenkins.repo" -o /etc/yum.repos.d/jenkins.repo
-  sudo rpm --import "${JENKINS_REPO_BASE_URL}/redhat-stable/${JENKINS_REPO_KEY_NAME}"
-  sudo dnf makecache
+  install_jdk_on_debian "$jdk_version"
+  set_java_alternative_if_present "$jdk_version" update-alternatives
 }
 
 install_on_rhel_family() {
   sudo dnf install -y curl fontconfig unzip
 
-  add_jenkins_dnf_repository
+  sudo curl -fsSL "${JENKINS_REPO_BASE_URL}/redhat-stable/jenkins.repo" -o /etc/yum.repos.d/jenkins.repo
+  sudo rpm --import "${JENKINS_REPO_BASE_URL}/redhat-stable/jenkins.io-2023.key" || true
+  sudo dnf makecache
+
   sudo dnf install -y jenkins
 
   local jdk_version
-  jdk_version=$(detect_required_jdk_from_war)
+  jdk_version="$(detect_required_jdk_version)"
   log "Detected required JDK version: ${jdk_version}"
 
   sudo dnf install -y "java-${jdk_version}-openjdk-headless"
-  set_default_java "$jdk_version" alternatives /usr/lib/jvm
+  set_java_alternative_if_present "$jdk_version" alternatives
 }
 
-
-wait_until_zypper_is_free() {
+wait_for_zypper() {
   while pgrep -x zypper >/dev/null || pgrep -f packagekitd >/dev/null; do
     sleep "$PACKAGE_MANAGER_POLL_INTERVAL_SECONDS"
   done
 }
 
-zypper_non_interactive() {
-  sudo zypper --non-interactive "$@"
-}
-
-add_jenkins_zypper_repository() {
-  sudo rpm --import "${JENKINS_REPO_BASE_URL}/opensuse-stable/${JENKINS_REPO_KEY_NAME}"
-  zypper_non_interactive addrepo -f "${JENKINS_REPO_BASE_URL}/opensuse-stable/" jenkins
-  zypper_non_interactive --gpg-auto-import-keys refresh
-}
-
 install_on_suse_family() {
-  wait_until_zypper_is_free
+  wait_for_zypper
+  sudo zypper --non-interactive install -y curl fontconfig unzip
 
-  zypper_non_interactive install -y curl fontconfig unzip
-
-  add_jenkins_zypper_repository
-  zypper_non_interactive install -y jenkins
+  sudo rpm --import "${JENKINS_REPO_BASE_URL}/opensuse-stable/jenkins.io-2023.key" || true
+  sudo zypper --non-interactive addrepo -f "${JENKINS_REPO_BASE_URL}/opensuse-stable/" jenkins
+  sudo zypper --non-interactive --gpg-auto-import-keys refresh
+  sudo zypper --non-interactive install -y jenkins
 
   local jdk_version
-  jdk_version=$(detect_required_jdk_from_war)
+  jdk_version="$(detect_required_jdk_version)"
   log "Detected required JDK version: ${jdk_version}"
 
-  zypper_non_interactive install -y "java-${jdk_version}-openjdk-headless"
-  set_default_java "$jdk_version" update-alternatives /usr/lib64/jvm /usr/lib/jvm
+  sudo zypper --non-interactive install -y "java-${jdk_version}-openjdk-headless"
+  set_java_alternative_if_present "$jdk_version" update-alternatives
 }
 
-
-install_jenkins_for_current_os() {
+install_jenkins_for_os() {
   if is_debian_family; then
     install_on_debian_family
   elif is_rhel_family; then
@@ -217,44 +202,35 @@ install_jenkins_for_current_os() {
   fi
 }
 
-start_jenkins_service() {
-  java -version
+start_and_verify_jenkins() {
+  java -version || true
   sudo systemctl daemon-reload
   sudo systemctl enable jenkins
   sudo systemctl restart jenkins
-}
 
-is_jenkins_ready() {
-  systemctl is-active --quiet jenkins && ss -tln | grep -q ":${JENKINS_PORT} "
-}
-
-wait_until_jenkins_is_ready() {
   local attempt
-
   for attempt in $(seq 1 "$STARTUP_CHECK_ATTEMPTS"); do
-    if is_jenkins_ready; then
+    if systemctl is-active --quiet jenkins && ss -tln | grep -q ":${JENKINS_PORT} "; then
       log "Jenkins is active and listening on port ${JENKINS_PORT}"
-      break
+      return 0
     fi
     sleep "$STARTUP_CHECK_INTERVAL_SECONDS"
   done
 
-  systemctl is-active --quiet jenkins || die "Jenkins не запустився"
+  die "Jenkins did not become ready on port ${JENKINS_PORT}"
 }
 
-remove_ssh_authorized_keys_and_shell_history() {
+cleanup_image() {
   rm -f ~/.ssh/authorized_keys
   sudo rm -f /root/.ssh/authorized_keys
   history -c || true
 }
 
-
 main() {
   load_os_release
-  install_jenkins_for_current_os
-  start_jenkins_service
-  wait_until_jenkins_is_ready
-  remove_ssh_authorized_keys_and_shell_history
+  install_jenkins_for_os
+  start_and_verify_jenkins
+  cleanup_image
 }
 
 main "$@"
