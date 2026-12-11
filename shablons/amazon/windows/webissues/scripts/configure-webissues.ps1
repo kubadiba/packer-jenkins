@@ -29,6 +29,11 @@ if (-not $phpTsItem -or -not $phpDllItem) {
     throw "Thread Safe PHP DLLs not found in $phpDir"
 }
 
+$extraLoadFiles = @("libcrypto-3-x64.dll", "libssl-3-x64.dll", "libssh2.dll", "nghttp2.dll") |
+    ForEach-Object { Join-Path $phpDir $_ } |
+    Where-Object { Test-Path $_ } |
+    ForEach-Object { "LoadFile `"$($_ -replace '\\', '/')`"" }
+
 $phpDirFwd  = $phpDir -replace '\\', '/'
 $phpTsFwd   = $phpTsItem.FullName -replace '\\', '/'
 $phpDllFwd  = $phpDllItem.FullName -replace '\\', '/'
@@ -42,8 +47,10 @@ $conf = $conf -replace 'DocumentRoot "[^"]+"', "DocumentRoot `"$webRootFwd`""
 $conf = $conf -replace '<Directory "[^"]+/htdocs">', "<Directory `"$webRootFwd`">"
 $conf = $conf -replace 'AllowOverride None', 'AllowOverride All'
 
+$extraBlock = ($extraLoadFiles -join "`r`n")
 $conf += @"
 
+$extraBlock
 LoadFile "$phpTsFwd"
 LoadModule php_module "$phpDllFwd"
 AddHandler application/x-httpd-php .php
@@ -66,6 +73,7 @@ Start-Service $mariaService.Name
 
 Write-Host "[3/4] Verifying local Apache and PHP response..."
 $ready = $false
+$lastError = ""
 for ($i = 1; $i -le 15; $i++) {
     try {
         $resp = Invoke-WebRequest -Uri "http://127.0.0.1/" -UseBasicParsing -TimeoutSec 5
@@ -74,11 +82,17 @@ for ($i = 1; $i -le 15; $i++) {
             break
         }
     } catch {
+        $lastError = $_.Exception.Message
         Start-Sleep -Seconds 2
     }
 }
 if (-not $ready) {
-    throw "Apache did not respond on http://127.0.0.1/ after configuration"
+    $svcStatus = (Get-Service Apache* | Select-Object -First 1).Status
+    $errLog = Join-Path $apacheDir "logs\error.log"
+    if (Test-Path $errLog) {
+        Get-Content $errLog -Tail 30 | ForEach-Object { Write-Host "APACHE_LOG: $_" }
+    }
+    throw "Apache did not respond on http://127.0.0.1/ (Service: $svcStatus, Error: $lastError)"
 }
 
 New-NetFirewallRule -DisplayName "WebIssues HTTP" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -ErrorAction SilentlyContinue | Out-Null
@@ -86,6 +100,7 @@ New-NetFirewallRule -DisplayName "WebIssues HTTP" -Direction Inbound -Protocol T
 Write-Host "[4/4] Registering first-boot zero-touch setup task..."
 $firstBootScript = @'
 $ErrorActionPreference = "Stop"
+Start-Transcript -Path "C:\webissues\first-boot.log" -Append
 
 for ($i = 1; $i -le 30; $i++) {
     $maria = Get-Service MariaDB*, MySQL* -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -142,8 +157,10 @@ for ($step = 1; $step -le 6; $step++) {
     if ($fields.ContainsKey("db_user"))         { $fields["db_user"]         = "webissues" }
     if ($fields.ContainsKey("db_password"))     { $fields["db_password"]     = $dbPass }
     if ($fields.ContainsKey("site_name"))       { $fields["site_name"]       = "WebIssues Portal" }
+    if ($fields.ContainsKey("server_name"))     { $fields["server_name"]     = "WebIssues Portal" }
     if ($fields.ContainsKey("admin_login"))     { $fields["admin_login"]     = "admin" }
     if ($fields.ContainsKey("admin_name"))      { $fields["admin_name"]      = "Administrator" }
+    if ($fields.ContainsKey("admin_email"))     { $fields["admin_email"]     = "admin@example.com" }
     if ($fields.ContainsKey("admin_password"))  { $fields["admin_password"]  = $adminPass }
     if ($fields.ContainsKey("admin_password2")) { $fields["admin_password2"] = $adminPass }
 
@@ -168,6 +185,7 @@ WebIssues is ready to use. No setup required.
 "@ | Set-Content "$desktop\WebIssues-Login.txt" -Encoding ASCII
 
 schtasks.exe /Delete /TN "WebIssuesFirstBoot" /F | Out-Null
+Stop-Transcript
 '@
 
 Set-Content "C:\webissues\first-boot.ps1" $firstBootScript -Encoding ASCII
