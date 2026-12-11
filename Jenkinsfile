@@ -27,7 +27,7 @@ pipeline {
         'linux/webissues/suse.pkr.hcl',
         'windows/mariadb',
         'windows/minecraft-java',
-        'windows/webissues/windows-webissues.pkr.hcl'
+        'windows/webissues/windows-webissues.pkr.hcl',
         'linux/jenkins/ubuntu-jenkins.pkr.hcl',
         'linux/jenkins/debian-jenkins.pkr.hcl',
         'linux/jenkins/rhel-jenkins.pkr.hcl',
