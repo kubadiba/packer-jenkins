@@ -7,8 +7,19 @@ readonly JENKINS_PORT="8080"
 readonly JENKINS_WAR_PATH="/usr/share/java/jenkins.war"
 readonly JENKINS_REPO_BASE_URL="https://pkg.jenkins.io"
 readonly JENKINS_REPO_KEY_NAME="jenkins.io-2023.key"
-readonly APT_KEYRING_PATH="/usr/share/keyrings/jenkins-keyring.asc"
+readonly JENKINS_GPG_KEY_ID="7198F4B714ABFC68"
+readonly APT_KEYRING_PATH="/usr/share/keyrings/jenkins-keyring.gpg"
 readonly APT_SOURCE_LIST_PATH="/etc/apt/sources.list.d/jenkins.list"
+
+ensure_jenkins_apt_keyring() {
+  sudo install -m 0755 -d "$(dirname "${APT_KEYRING_PATH}")"
+  curl -fsSL "${JENKINS_REPO_BASE_URL}/debian-stable/${JENKINS_REPO_KEY_NAME}" \
+    | sudo gpg --dearmor --yes -o "${APT_KEYRING_PATH}"
+  if ! gpg --show-keys "${APT_KEYRING_PATH}" 2>/dev/null | grep -q "${JENKINS_GPG_KEY_ID}"; then
+    sudo gpg --batch --yes --keyserver keyserver.ubuntu.com --recv-keys "${JENKINS_GPG_KEY_ID}" || true
+    sudo gpg --batch --yes --export "${JENKINS_GPG_KEY_ID}" | sudo tee "${APT_KEYRING_PATH}" >/dev/null
+  fi
+}
 readonly APT_LOCK_TIMEOUT_SECONDS=120
 readonly PACKAGE_MANAGER_POLL_INTERVAL_SECONDS=5
 readonly STARTUP_CHECK_ATTEMPTS=30
