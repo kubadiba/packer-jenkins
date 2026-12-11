@@ -7,11 +7,20 @@ packer {
   }
 }
 
-variable "aws_region" {
+variable "aws_access_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "aws_secret_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "region" {
   type    = string
   default = "eu-north-1"
 }
-
 variable "instance_type" {
   type    = string
   default = "t3.medium"
@@ -20,7 +29,9 @@ variable "instance_type" {
 source "amazon-ebs" "windows_2025" {
   ami_name         = "jenkins-windows-2025-{{timestamp}}"
   instance_type    = var.instance_type
-  region           = var.aws_region
+  access_key       = var.aws_access_key
+  secret_key       = var.aws_secret_key
+  region           = var.region
   communicator     = "winrm"
   winrm_username   = "Administrator"
   winrm_password   = "PackerAdmin!2026"
