@@ -1,0 +1,50 @@
+{
+  "builds": [
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796819460,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0c456968cfdcc9c17",
+      "packer_run_uuid": "52a22ef7-b22a-f15b-fe9c-cd2073d4c16d",
+      "custom_data": null
+    },
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796819969,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0925569e8f97c840b",
+      "packer_run_uuid": "128daf11-8ae6-bea2-ef16-05ccf8230522",
+      "custom_data": null
+    },
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796820492,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-062143707de58293e",
+      "packer_run_uuid": "db4ae9f4-ffb6-b818-8f16-84977c2316a1",
+      "custom_data": null
+    },
+    {
+      "name": "windows_webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796976434,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0bba382910374f1c2",
+      "packer_run_uuid": "b664236c-c6ee-fb3d-8611-8ec67a5d5fb4",
+      "custom_data": null
+    },
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796978963,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0786deedeb527e69a",
+      "packer_run_uuid": "0ebff692-0405-60bc-7143-6a04e8fa412a",
+      "custom_data": null
+    }
+  ],
+  "last_run_uuid": "0ebff692-0405-60bc-7143-6a04e8fa412a"
+}
