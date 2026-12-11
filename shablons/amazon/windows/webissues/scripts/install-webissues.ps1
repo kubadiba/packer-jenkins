@@ -1,4 +1,3 @@
-#Requires -RunAsAdministrator
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -13,12 +12,6 @@ $env:Path += ";$env:ALLUSERSPROFILE\chocolatey\bin"
 Write-Host "[2/3] Installing MariaDB, PHP, and Apache..."
 choco install mariadb --version=11.4.4 -y --no-progress
 choco install php --version=8.3.14 --params='"/ThreadSafe"' -y --no-progress
-if (-not (Get-ChildItem "C:\tools\php83" -Filter "php*apache2_4.dll" -ErrorAction SilentlyContinue)) {
-    $tsZip = "$env:TEMP\php-8.3.14-Win32-vs16-x64.zip"
-    Invoke-WebRequest -Uri "https://windows.php.net/downloads/releases/archives/php-8.3.14-Win32-vs16-x64.zip" -Headers @{ "User-Agent" = "Packer" } -OutFile $tsZip -UseBasicParsing
-    Expand-Archive -Path $tsZip -DestinationPath "C:\tools\php83" -Force
-    Remove-Item $tsZip -Force
-}
 choco install apache-httpd -y --no-progress
 
 Write-Host "[3/3] Downloading WebIssues..."
