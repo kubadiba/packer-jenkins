@@ -28,6 +28,16 @@ pipeline {
         'windows/mariadb',
         'windows/minecraft-java',
         'windows/webissues/windows-webissues.pkr.hcl'
+        'linux/jenkins/ubuntu-jenkins.pkr.hcl',
+        'linux/jenkins/debian-jenkins.pkr.hcl',
+        'linux/jenkins/rhel-jenkins.pkr.hcl',
+        'linux/jenkins/almalinux-jenkins.pkr.hcl',
+        'linux/jenkins/rocky-jenkins.pkr.hcl',
+        'linux/jenkins/suse-jenkins.pkr.hcl',
+        'windows/jenkins/windows-2016-jenkins.pkr.hcl',
+        'windows/jenkins/windows-2019-jenkins.pkr.hcl',
+        'windows/jenkins/windows-2022-jenkins.pkr.hcl',
+        'windows/jenkins/windows-2025-jenkins.pkr.hcl',
     ],
     description: 'What to Collect'
 )

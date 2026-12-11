@@ -7,7 +7,17 @@ packer {
   }
 }
 
-variable "aws_region" {
+variable "aws_access_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "aws_secret_key" {
+  type      = string
+  sensitive = true
+}
+
+variable "region" {
   type    = string
   default = "eu-north-1"
 }
@@ -20,7 +30,9 @@ variable "instance_type" {
 source "amazon-ebs" "ubuntu" {
   ami_name      = "jenkins-ubuntu-24.04-{{timestamp}}"
   instance_type = var.instance_type
-  region        = var.aws_region
+  access_key    = var.aws_access_key
+  secret_key    = var.aws_secret_key
+  region        = var.region
   ssh_username  = "ubuntu"
 
   source_ami_filter {
