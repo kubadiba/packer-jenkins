@@ -10,7 +10,8 @@ if (-not $phpCmd) {
 }
 if (-not $phpCmd) { throw "php.exe not found" }
 
-$phpDir = Split-Path -Parent ($phpCmd.FullName ?? $phpCmd.Source)
+$phpPath = if ($phpCmd.FullName) { $phpCmd.FullName } else { $phpCmd.Source }
+$phpDir = Split-Path -Parent $phpPath
 $phpIni = "$phpDir\php.ini"
 if (Test-Path "$phpDir\php.ini-production") {
     Copy-Item "$phpDir\php.ini-production" $phpIni -Force
