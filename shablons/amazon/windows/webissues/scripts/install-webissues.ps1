@@ -14,10 +14,10 @@ choco install mariadb --version=11.4.4 -y --no-progress
 choco install php --version=8.3.14 --params='"/ThreadSafe"' -y --no-progress
 choco install apache-httpd -y --no-progress
 
-Write-Host "[3/3] Downloading WebIssues..."
+Write-Host "[3/3] Resolving latest WebIssues release dynamically..."
 $headers = @{
     "Accept"     = "application/vnd.github+json"
-    "User-Agent" = "Packer"
+    "User-Agent" = "Packer-WebIssues"
 }
 $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/mimecorg/webissues/releases" -Headers $headers
 $targetRelease = $releases |
@@ -42,8 +42,18 @@ Expand-Archive -Path $zipFile -DestinationPath "$tmpDir\unzipped" -Force
 
 $webRoot = "C:\webissues\www"
 New-Item -ItemType Directory -Path $webRoot -Force | Out-Null
-$extractedFolder = Get-ChildItem "$tmpDir\unzipped" -Directory | Select-Object -First 1
-Copy-Item "$($extractedFolder.FullName)\*" -Destination $webRoot -Recurse -Force
+
+$extractedRoot = Get-ChildItem "$tmpDir\unzipped" -Directory | Select-Object -First 1
+$sourceDir = if ($extractedRoot) { $extractedRoot.FullName } else { "$tmpDir\unzipped" }
+Copy-Item "$sourceDir\*" -Destination $webRoot -Recurse -Force
+
+if (-not (Test-Path (Join-Path $webRoot "index.php"))) {
+    $nestedIndex = Get-ChildItem -Path $webRoot -Filter "index.php" -Recurse | Select-Object -First 1
+    if ($nestedIndex) {
+        $nestedDir = Split-Path -Parent $nestedIndex.FullName
+        Copy-Item "$nestedDir\*" -Destination $webRoot -Recurse -Force
+    }
+}
 
 $exeAsset = $targetRelease.assets | Where-Object { $_.name -match 'win(32|64)\.exe$' } | Select-Object -First 1
 if ($exeAsset) {
@@ -53,4 +63,4 @@ if ($exeAsset) {
 }
 
 Remove-Item $tmpDir -Recurse -Force
-Write-Host "Installation step completed."
+Write-Host "Installation step completed ($($targetRelease.tag_name))."
