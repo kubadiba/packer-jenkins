@@ -24,7 +24,7 @@ variable "region" {
 
 source "amazon-ebs" "windows_webissues" {
   access_key            = var.aws_access_key
-  secret_key            = var.aws_secret_key
+  secret_key            = var.secret_key
   region                = var.region
   instance_type         = "t3.small"
   ami_name              = "webissues-windows"
@@ -35,7 +35,7 @@ source "amazon-ebs" "windows_webissues" {
   winrm_username = "Administrator"
   winrm_port     = 5985
   winrm_use_ssl  = false
-  winrm_timeout  = "20m"
+  winrm_timeout  = "30m"
 
   user_data = <<-EOF
     <powershell>
@@ -77,6 +77,7 @@ build {
 
   provisioner "powershell" {
     inline = [
+      "Get-ChildItem 'C:\\Windows\\Temp', 'C:\\Users\\Administrator\\AppData\\Local\\Temp' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue",
       "& 'C:\\Program Files\\Amazon\\EC2Launch\\ec2launch.exe' reset --block",
       "& 'C:\\Program Files\\Amazon\\EC2Launch\\ec2launch.exe' sysprep --block"
     ]
@@ -85,4 +86,4 @@ build {
   post-processor "manifest" {
     output = "manifest.json"
   }
-} 
+}

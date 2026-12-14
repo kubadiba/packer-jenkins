@@ -4,9 +4,17 @@ $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [En
 $webRoot = "C:\webissues\www"
 
 Write-Host "[1/4] Configuring PHP..."
-$phpDir = Split-Path (Get-Command php.exe).Source
+$phpCmd = Get-Command php.exe -ErrorAction SilentlyContinue
+if (-not $phpCmd) {
+    $phpCmd = Get-ChildItem "C:\ProgramData\chocolatey\lib\php*\tools\php.exe", "C:\tools\php*\php.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+}
+if (-not $phpCmd) { throw "php.exe not found" }
+
+$phpDir = Split-Path -Parent ($phpCmd.FullName ?? $phpCmd.Source)
 $phpIni = "$phpDir\php.ini"
-Copy-Item "$phpDir\php.ini-production" $phpIni -Force
+if (Test-Path "$phpDir\php.ini-production") {
+    Copy-Item "$phpDir\php.ini-production" $phpIni -Force
+}
 
 $ini = Get-Content $phpIni -Raw
 $ini = $ini -replace ';extension_dir = "ext"', 'extension_dir = "ext"'
@@ -18,10 +26,12 @@ $ini = $ini -replace 'post_max_size = 8M', 'post_max_size = 64M'
 Set-Content $phpIni $ini -Encoding ASCII
 
 Write-Host "[2/4] Configuring Apache..."
-$apacheSvc  = Get-CimInstance Win32_Service | Where-Object { $_.Name -like "Apache*" } | Select-Object -First 1
-$httpdExe   = ($apacheSvc.PathName -replace '"', '') -replace '\s+-k\s+runservice.*$', ''
-$apacheDir  = Split-Path -Parent (Split-Path -Parent $httpdExe)
-$httpdConf  = Join-Path $apacheDir "conf\httpd.conf"
+$apacheSvc = Get-CimInstance Win32_Service | Where-Object { $_.Name -like "Apache*" } | Select-Object -First 1
+if (-not $apacheSvc) { throw "Apache service not found" }
+
+$httpdExe  = ($apacheSvc.PathName -replace '"', '') -replace '\s+-k\s+runservice.*$', ''
+$apacheDir = Split-Path -Parent (Split-Path -Parent $httpdExe)
+$httpdConf = Join-Path $apacheDir "conf\httpd.conf"
 
 $phpTsItem  = Get-ChildItem -Path $phpDir -Filter "php*ts.dll" | Select-Object -First 1
 $phpDllItem = Get-ChildItem -Path $phpDir -Filter "php*apache2_4.dll" | Select-Object -First 1
@@ -47,8 +57,9 @@ $conf = $conf -replace 'DocumentRoot "[^"]+"', "DocumentRoot `"$webRootFwd`""
 $conf = $conf -replace '<Directory "[^"]+/htdocs">', "<Directory `"$webRootFwd`">"
 $conf = $conf -replace 'AllowOverride None', 'AllowOverride All'
 
-$extraBlock = ($extraLoadFiles -join "`r`n")
-$conf += @"
+if ($conf -notmatch 'LoadModule php_module') {
+    $extraBlock = ($extraLoadFiles -join "`r`n")
+    $conf += @"
 
 $extraBlock
 LoadFile "$phpTsFwd"
@@ -56,6 +67,7 @@ LoadModule php_module "$phpDllFwd"
 AddHandler application/x-httpd-php .php
 PHPIniDir "$phpDirFwd"
 "@
+}
 Set-Content $httpdConf $conf -Encoding ASCII
 
 & $httpdExe -t
@@ -68,13 +80,15 @@ Set-Service $apacheService.Name -StartupType Automatic
 Restart-Service $apacheService.Name -Force
 
 $mariaService = Get-Service MariaDB*, MySQL* | Select-Object -First 1
-Set-Service $mariaService.Name -StartupType Automatic
-Start-Service $mariaService.Name
+if ($mariaService) {
+    Set-Service $mariaService.Name -StartupType Automatic
+    Start-Service $mariaService.Name
+}
 
 Write-Host "[3/4] Verifying local Apache and PHP response..."
 $ready = $false
 $lastError = ""
-for ($i = 1; $i -le 15; $i++) {
+for ($i = 1; $i -le 20; $i++) {
     try {
         $resp = Invoke-WebRequest -Uri "http://127.0.0.1/" -UseBasicParsing -TimeoutSec 5
         if ($resp.StatusCode -eq 200) {
@@ -90,7 +104,7 @@ if (-not $ready) {
     $svcStatus = (Get-Service Apache* | Select-Object -First 1).Status
     $errLog = Join-Path $apacheDir "logs\error.log"
     if (Test-Path $errLog) {
-        Get-Content $errLog -Tail 30 | ForEach-Object { Write-Host "APACHE_LOG: $_" }
+        Get-Content $errLog -Tail 40 | ForEach-Object { Write-Host "APACHE_LOG: $_" }
     }
     throw "Apache did not respond on http://127.0.0.1/ (Service: $svcStatus, Error: $lastError)"
 }
@@ -98,12 +112,14 @@ if (-not $ready) {
 New-NetFirewallRule -DisplayName "WebIssues HTTP" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -ErrorAction SilentlyContinue | Out-Null
 
 Write-Host "[4/4] Registering first-boot zero-touch setup task..."
+New-Item -ItemType Directory -Path "C:\webissues" -Force | Out-Null
+
 $firstBootScript = @'
 $ErrorActionPreference = "Stop"
 Start-Transcript -Path "C:\webissues\first-boot.log" -Append
 
-for ($i = 1; $i -le 30; $i++) {
-    $maria = Get-Service MariaDB*, MySQL* -ErrorAction SilentlyContinue | Select-Object -First 1
+for ($i = 1; $i -le 45; $i++) {
+    $maria  = Get-Service MariaDB*, MySQL* -ErrorAction SilentlyContinue | Select-Object -First 1
     $apache = Get-Service Apache* -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($maria -and $maria.Status -eq "Running" -and $apache -and $apache.Status -eq "Running") {
         break
@@ -115,9 +131,10 @@ $chars = (48..57) + (65..90) + (97..122)
 $dbPass    = -join ($chars | Get-Random -Count 20 | ForEach-Object { [char]$_ })
 $adminPass = -join ($chars | Get-Random -Count 12 | ForEach-Object { [char]$_ })
 
-$mysqlExe = (Get-ChildItem "C:\Program Files\MariaDB*" -Filter "mysql.exe" -Recurse | Select-Object -First 1).FullName
-$sqlFile  = "$env:TEMP\setup.sql"
+$mysqlExe = (Get-ChildItem "C:\Program Files\MariaDB*" -Filter "mysql.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+if (-not $mysqlExe) { throw "mysql.exe not found" }
 
+$sqlFile = "$env:TEMP\setup.sql"
 @"
 DROP DATABASE IF EXISTS webissues;
 CREATE DATABASE webissues CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -128,10 +145,11 @@ FLUSH PRIVILEGES;
 "@ | Set-Content $sqlFile -Encoding ASCII
 
 & $mysqlExe -u root -e "SOURCE $($sqlFile -replace '\\', '/');"
-Remove-Item $sqlFile -Force
+Remove-Item $sqlFile -Force -ErrorAction SilentlyContinue
 
+$session = $null
 $page = Invoke-WebRequest -Uri "http://127.0.0.1/" -SessionVariable session -UseBasicParsing
-for ($step = 1; $step -le 6; $step++) {
+for ($step = 1; $step -le 8; $step++) {
     if ($page.Content -notmatch '<form') { break }
 
     $fields = @{}
