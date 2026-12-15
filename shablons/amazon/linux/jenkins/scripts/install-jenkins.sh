@@ -64,22 +64,27 @@ discover_jenkins_key_url() {
 
 read_war_manifest_java_version() {
   local war_path="$1"
+  local manifest=""
+  local field=""
   local version=""
 
   [[ -f "$war_path" ]] || return 1
 
-  version="$(
-    unzip -p "$war_path" META-INF/MANIFEST.MF 2>/dev/null |
-      tr -d '\r' |
-      awk -F': ' '$1 == "Minimum-Java-Version" {print $2; exit}' |
-      sed -E 's/^1\.//' |
-      cut -d'.' -f1
-  )"
+  manifest="$(unzip -p "$war_path" META-INF/MANIFEST.MF 2>/dev/null | tr -d '\r')"
 
-  if [[ "$version" =~ ^[0-9]+$ ]]; then
-    echo "$version"
-    return 0
-  fi
+  for field in "Minimum-Java-Version" "Build-Jdk-Spec" "Build-Jdk"; do
+    version="$(
+      printf '%s\n' "$manifest" |
+        awk -F': ' -v f="$field" '$1 == f {print $2; exit}' |
+        sed -E 's/^1\.//' |
+        grep -oE '^[0-9]+' || true
+    )"
+
+    if [[ "$version" =~ ^[0-9]+$ ]]; then
+      echo "$version"
+      return 0
+    fi
+  done
 
   return 1
 }
