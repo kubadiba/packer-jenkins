@@ -51,6 +51,8 @@ $phpDllFwd  = $phpDllItem.FullName -replace '\\', '/'
 $webRootFwd = $webRoot -replace '\\', '/'
 
 $conf = Get-Content $httpdConf -Raw
+$conf = $conf -replace '(?m)^Define SRVPORT\s+\d+', 'Define SRVPORT 80'
+$conf = $conf -replace '(?m)^Listen\s+.*$', 'Listen 80'
 $conf = $conf -replace '#ServerName www\.example\.com:80', 'ServerName localhost:80'
 $conf = $conf -replace '#LoadModule rewrite_module modules/mod_rewrite.so', 'LoadModule rewrite_module modules/mod_rewrite.so'
 $conf = $conf -replace 'DirectoryIndex index.html', 'DirectoryIndex index.php index.html'
