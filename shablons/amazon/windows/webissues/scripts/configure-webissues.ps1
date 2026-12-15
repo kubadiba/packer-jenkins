@@ -165,23 +165,33 @@ Remove-Item $sqlFile -Force -ErrorAction SilentlyContinue
 $session = $null
 $page = Invoke-WebRequest -Uri "http://127.0.0.1/" -SessionVariable session -UseBasicParsing
 
+$setupLink = ($page.Links | Where-Object { $_.href -match 'setup' } | Select-Object -First 1).href
+if ($setupLink) {
+    $setupUri = ([Uri]::new([Uri]"http://127.0.0.1/", $setupLink)).AbsoluteUri
+    Write-Host "Navigating to setup link: $setupUri"
+    $page = Invoke-WebRequest -Uri $setupUri -WebSession $session -UseBasicParsing
+}
+
 for ($step = 1; $step -le 8; $step++) {
     $currentUri = $page.BaseResponse.ResponseUri.AbsoluteUri
     Write-Host "Setup step $step URI: $currentUri"
 
-    if ($currentUri -notmatch 'setup\.php' -and $page.Content -notmatch 'name="host"' -and $page.Content -notmatch 'name="db_host"') {
+    if ($currentUri -notmatch 'setup/' -and $page.Content -notmatch '__formId') {
         break
     }
 
     $fields = @{}
     foreach ($input in [regex]::Matches($page.Content, '<input[^>]+>')) {
         $tag = $input.Value
-        if ($tag -match 'type\s*=\s*["'']?(checkbox|radio|submit|button|reset|file)["'']?') {
+        if ($tag -match 'type\s*=\s*["'']?(checkbox|submit|button|reset|file)["'']?') {
+            continue
+        }
+        if ($tag -match 'type\s*=\s*["'']?radio["'']?' -and $tag -notmatch 'checked') {
             continue
         }
         if ($tag -match 'name\s*=\s*["'']([^"'']+)["'']') {
             $name = $Matches[1]
-            $val  = if ($tag -match 'value\s*=\s*["'']([^"'']*)["'']') { $Matches[1] } else { "" }
+            $val  = if ($tag -match 'value\s*=\s*["'']([^"'']*)["'']') { [System.Net.WebUtility]::HtmlDecode($Matches[1]) } else { "" }
             $fields[$name] = $val
         }
     }
@@ -198,19 +208,32 @@ for ($step = 1; $step -le 8; $step++) {
         }
     }
 
+    foreach ($btn in [regex]::Matches($page.Content, '<(button|input)[^>]*type\s*=\s*["'']?submit["'']?[^>]*>')) {
+        $bTag = $btn.Value
+        if ($bTag -match 'name\s*=\s*["'']([^"'']+)["'']') {
+            $bName = $Matches[1]
+            $bVal  = if ($bTag -match 'value\s*=\s*["'']([^"'']*)["'']') { $Matches[1] } else { "next" }
+            $fields[$bName] = $bVal
+        }
+    }
+
     foreach ($key in @($fields.Keys)) {
         switch -Regex ($key) {
-            '^(db_)?host$'                        { $fields[$key] = "localhost" }
-            '^(db_)?name$'                        { $fields[$key] = "webissues" }
-            '^(db_)?prefix$'                      { $fields[$key] = "" }
-            '^(db_)?user(name)?$'                 { $fields[$key] = "webissues" }
-            '^(db_)?password$'                    { $fields[$key] = $dbPass }
-            '^(server|site)(_name)?$|^title$'     { $fields[$key] = "WebIssues" }
-            '^(admin_)?login$|^admin_user$'       { $fields[$key] = "admin" }
-            '^admin_name$'                        { $fields[$key] = "Administrator" }
-            '^(admin_)?email$'                    { $fields[$key] = "admin@example.com" }
-            '^admin_password$|^pass1$'            { $fields[$key] = $adminPass }
-            '^(admin_)?(password2|confirm_password|pass2)$' { $fields[$key] = $adminPass }
+            '^language$'                                         { $fields[$key] = "en_US" }
+            '^engine$'                                           { $fields[$key] = "mysqli" }
+            '^(db_)?host$'                                       { $fields[$key] = "localhost" }
+            '^(database|(db_)?name)$'                            { $fields[$key] = "webissues" }
+            '^(db_)?prefix$'                                     { $fields[$key] = "" }
+            '^(db_)?user(name)?$'                                { $fields[$key] = "webissues" }
+            '^(db_)?password$'                                   { $fields[$key] = $dbPass }
+            '^mode$'                                             { $fields[$key] = "new" }
+            '^initialData$'                                      { $fields[$key] = "default" }
+            '^(serverName|(server|site)(_name)?|title)$'         { $fields[$key] = "WebIssues" }
+            '^(admin_)?login$|^admin_user$'                       { $fields[$key] = "admin" }
+            '^adminName$|^admin_name$'                           { $fields[$key] = "Administrator" }
+            '^(adminEmail|(admin_)?email)$'                      { $fields[$key] = "admin@example.com" }
+            '^(adminPassword|admin_password|pass1)$'             { $fields[$key] = $adminPass }
+            '^(adminConfirm|(admin_)?(password2|confirm_password|pass2))$' { $fields[$key] = $adminPass }
         }
     }
 
@@ -226,8 +249,8 @@ for ($step = 1; $step -le 8; $step++) {
 }
 
 $verifyPage = Invoke-WebRequest -Uri "http://127.0.0.1/" -UseBasicParsing
-if ($verifyPage.BaseResponse.ResponseUri.AbsoluteUri -match 'setup\.php') {
-    throw "WebIssues setup did not complete. Still redirecting to setup.php"
+if ($verifyPage.BaseResponse.ResponseUri.AbsoluteUri -match 'setup' -or $verifyPage.Content -match 'setup/install\.php') {
+    throw "WebIssues setup did not complete. Setup link still present"
 }
 
 $desktop   = "C:\Users\Public\Desktop"
@@ -246,7 +269,7 @@ Login:    admin
 Password: $adminPass
 "@ | Set-Content $loginFile -Encoding ASCII
 
-Set-Content "C:\webissues\open-portal.ps1" 'Start-Process "http://localhost/"; Start-Process "notepad.exe" -ArgumentList "C:\Users\Public\Desktop\WebIssues-Login.txt"' -Encoding ASCII
+Set-Content "C:\webissues\open-portal.ps1" 'Start-Sleep -Seconds 3; Start-Process "http://localhost/"; Start-Process "notepad.exe" -ArgumentList "C:\Users\Public\Desktop\WebIssues-Login.txt"' -Encoding ASCII
 Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" `
     -Name "OpenWebIssuesPortal" `
     -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\webissues\open-portal.ps1"
