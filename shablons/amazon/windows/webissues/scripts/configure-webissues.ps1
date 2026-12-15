@@ -11,8 +11,8 @@ if (-not $phpCmd) {
 if (-not $phpCmd) { throw "php.exe not found" }
 
 $phpPath = if ($phpCmd.FullName) { $phpCmd.FullName } else { $phpCmd.Source }
-$phpDir = Split-Path -Parent $phpPath
-$phpIni = "$phpDir\php.ini"
+$phpDir  = Split-Path -Parent $phpPath
+$phpIni  = "$phpDir\php.ini"
 if (Test-Path "$phpDir\php.ini-production") {
     Copy-Item "$phpDir\php.ini-production" $phpIni -Force
 }
@@ -114,6 +114,15 @@ if (-not $ready) {
 
 New-NetFirewallRule -DisplayName "WebIssues HTTP" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -ErrorAction SilentlyContinue | Out-Null
 
+foreach ($ieKey in @(
+    "HKLM:\SOFTWARE\Microsoft\Active Setup\Installed Components\{A509B1A7-37EF-4b3f-8CFC-4F3A74704073}",
+    "HKLM:\SOFTWARE\Microsoft\Active Setup\Installed Components\{A509B1A8-37EF-4b3f-8CFC-4F3A74704073}"
+)) {
+    if (Test-Path $ieKey) {
+        Set-ItemProperty -Path $ieKey -Name "IsInstalled" -Value 0 -ErrorAction SilentlyContinue
+    }
+}
+
 Write-Host "[4/4] Registering first-boot zero-touch setup task..."
 New-Item -ItemType Directory -Path "C:\webissues" -Force | Out-Null
 
@@ -125,12 +134,15 @@ for ($i = 1; $i -le 45; $i++) {
     $maria  = Get-Service MariaDB*, MySQL* -ErrorAction SilentlyContinue | Select-Object -First 1
     $apache = Get-Service Apache* -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($maria -and $maria.Status -eq "Running" -and $apache -and $apache.Status -eq "Running") {
-        break
+        try {
+            $probe = Invoke-WebRequest -Uri "http://127.0.0.1/" -UseBasicParsing -TimeoutSec 3
+            if ($probe.StatusCode -eq 200) { break }
+        } catch {}
     }
     Start-Sleep -Seconds 2
 }
 
-$chars = (48..57) + (65..90) + (97..122)
+$chars     = (48..57) + (65..90) + (97..122)
 $dbPass    = -join ($chars | Get-Random -Count 20 | ForEach-Object { [char]$_ })
 $adminPass = -join ($chars | Get-Random -Count 12 | ForEach-Object { [char]$_ })
 
@@ -152,58 +164,96 @@ Remove-Item $sqlFile -Force -ErrorAction SilentlyContinue
 
 $session = $null
 $page = Invoke-WebRequest -Uri "http://127.0.0.1/" -SessionVariable session -UseBasicParsing
+
 for ($step = 1; $step -le 8; $step++) {
-    if ($page.Content -notmatch '<form') { break }
+    $currentUri = $page.BaseResponse.ResponseUri.AbsoluteUri
+    Write-Host "Setup step $step URI: $currentUri"
+
+    if ($currentUri -notmatch 'setup\.php' -and $page.Content -notmatch 'name="host"' -and $page.Content -notmatch 'name="db_host"') {
+        break
+    }
 
     $fields = @{}
     foreach ($input in [regex]::Matches($page.Content, '<input[^>]+>')) {
-        if ($input.Value -match 'name="([^"]+)"') {
+        $tag = $input.Value
+        if ($tag -match 'type\s*=\s*["'']?(checkbox|radio|submit|button|reset|file)["'']?') {
+            continue
+        }
+        if ($tag -match 'name\s*=\s*["'']([^"'']+)["'']') {
             $name = $Matches[1]
-            $val  = if ($input.Value -match 'value="([^"]*)"') { $Matches[1] } else { "" }
+            $val  = if ($tag -match 'value\s*=\s*["'']([^"'']*)["'']') { $Matches[1] } else { "" }
             $fields[$name] = $val
         }
     }
-    foreach ($select in [regex]::Matches($page.Content, '<select[^>]*name="([^"]+)"[^>]*>([\s\S]*?)</select>')) {
+
+    foreach ($select in [regex]::Matches($page.Content, '<select[^>]*name\s*=\s*["'']([^"'']+)["''][^>]*>([\s\S]*?)</select>')) {
         $sName = $select.Groups[1].Value
         $sBody = $select.Groups[2].Value
-        if ($sBody -match '<option[^>]*selected[^>]*value="([^"]*)"') {
+        if ($sBody -match 'value\s*=\s*["''](mysqli|pdo_mysql)["'']') {
             $fields[$sName] = $Matches[1]
-        } elseif ($sBody -match '<option[^>]*value="([^"]*)"') {
+        } elseif ($sBody -match '<option[^>]*selected[^>]*value\s*=\s*["'']([^"'']*)["'']') {
+            $fields[$sName] = $Matches[1]
+        } elseif ($sBody -match '<option[^>]*value\s*=\s*["'']([^"'']*)["'']') {
             $fields[$sName] = $Matches[1]
         }
     }
 
-    if ($fields.ContainsKey("db_host"))         { $fields["db_host"]         = "localhost" }
-    if ($fields.ContainsKey("db_name"))         { $fields["db_name"]         = "webissues" }
-    if ($fields.ContainsKey("db_user"))         { $fields["db_user"]         = "webissues" }
-    if ($fields.ContainsKey("db_password"))     { $fields["db_password"]     = $dbPass }
-    if ($fields.ContainsKey("site_name"))       { $fields["site_name"]       = "WebIssues Portal" }
-    if ($fields.ContainsKey("server_name"))     { $fields["server_name"]     = "WebIssues Portal" }
-    if ($fields.ContainsKey("admin_login"))     { $fields["admin_login"]     = "admin" }
-    if ($fields.ContainsKey("admin_name"))      { $fields["admin_name"]      = "Administrator" }
-    if ($fields.ContainsKey("admin_email"))     { $fields["admin_email"]     = "admin@example.com" }
-    if ($fields.ContainsKey("admin_password"))  { $fields["admin_password"]  = $adminPass }
-    if ($fields.ContainsKey("admin_password2")) { $fields["admin_password2"] = $adminPass }
+    foreach ($key in @($fields.Keys)) {
+        switch -Regex ($key) {
+            '^(db_)?host$'                        { $fields[$key] = "localhost" }
+            '^(db_)?name$'                        { $fields[$key] = "webissues" }
+            '^(db_)?prefix$'                      { $fields[$key] = "" }
+            '^(db_)?user(name)?$'                 { $fields[$key] = "webissues" }
+            '^(db_)?password$'                    { $fields[$key] = $dbPass }
+            '^(server|site)(_name)?$|^title$'     { $fields[$key] = "WebIssues" }
+            '^(admin_)?login$|^admin_user$'       { $fields[$key] = "admin" }
+            '^admin_name$'                        { $fields[$key] = "Administrator" }
+            '^(admin_)?email$'                    { $fields[$key] = "admin@example.com" }
+            '^admin_password$|^pass1$'            { $fields[$key] = $adminPass }
+            '^(admin_)?(password2|confirm_password|pass2)$' { $fields[$key] = $adminPass }
+        }
+    }
 
-    $targetUri = $page.BaseResponse.ResponseUri.AbsoluteUri
+    Write-Host ("Submitting fields: " + ($fields.Keys -join ", "))
+
+    $targetUri = $currentUri
+    if ($page.Content -match '<form[^>]*action\s*=\s*["'']([^"'']+)["'']') {
+        $action = $Matches[1]
+        $targetUri = ([Uri]::new([Uri]$currentUri, $action)).AbsoluteUri
+    }
+
     $page = Invoke-WebRequest -Uri $targetUri -Method Post -Body $fields -WebSession $session -UseBasicParsing
 }
 
-$desktop = "C:\Users\Public\Desktop"
+$verifyPage = Invoke-WebRequest -Uri "http://127.0.0.1/" -UseBasicParsing
+if ($verifyPage.BaseResponse.ResponseUri.AbsoluteUri -match 'setup\.php') {
+    throw "WebIssues setup did not complete. Still redirecting to setup.php"
+}
+
+$desktop   = "C:\Users\Public\Desktop"
+$loginFile = "$desktop\WebIssues-Login.txt"
+
 @"
 [InternetShortcut]
 URL=http://localhost/
 "@ | Set-Content "$desktop\WebIssues.url" -Encoding ASCII
 
 @"
-WebIssues is ready to use. No setup required.
+WebIssues is ready to use. No setup is required.
 
-1. Press Enter on the "WebIssues" icon on your Desktop.
-2. Log in with:
-   URL:      http://localhost/
-   Login:    admin
-   Password: $adminPass
-"@ | Set-Content "$desktop\WebIssues-Login.txt" -Encoding ASCII
+URL:      http://localhost/
+Login:    admin
+Password: $adminPass
+"@ | Set-Content $loginFile -Encoding ASCII
+
+$launcher = @'
+Start-Process "http://localhost/"
+Start-Process "notepad.exe" -ArgumentList "C:\Users\Public\Desktop\WebIssues-Login.txt"
+'@
+Set-Content "C:\webissues\open-portal.ps1" $launcher -Encoding ASCII
+Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" `
+    -Name "OpenWebIssuesPortal" `
+    -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\webissues\open-portal.ps1"
 
 schtasks.exe /Delete /TN "WebIssuesFirstBoot" /F | Out-Null
 Stop-Transcript
