@@ -246,11 +246,7 @@ Login:    admin
 Password: $adminPass
 "@ | Set-Content $loginFile -Encoding ASCII
 
-$launcher = @'
-Start-Process "http://localhost/"
-Start-Process "notepad.exe" -ArgumentList "C:\Users\Public\Desktop\WebIssues-Login.txt"
-'@
-Set-Content "C:\webissues\open-portal.ps1" $launcher -Encoding ASCII
+Set-Content "C:\webissues\open-portal.ps1" 'Start-Process "http://localhost/"; Start-Process "notepad.exe" -ArgumentList "C:\Users\Public\Desktop\WebIssues-Login.txt"' -Encoding ASCII
 Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" `
     -Name "OpenWebIssuesPortal" `
     -Value "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\webissues\open-portal.ps1"
