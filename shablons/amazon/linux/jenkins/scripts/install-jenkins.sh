@@ -6,8 +6,7 @@ export DEBIAN_FRONTEND=noninteractive
 readonly JENKINS_PORT="8080"
 readonly JENKINS_WAR_PATH="/usr/share/java/jenkins.war"
 readonly JENKINS_REPO_BASE_URL="https://pkg.jenkins.io"
-readonly JENKINS_INSTALL_DOC_URL="https://www.jenkins.io/doc/book/installing/linux/"
-readonly APT_KEYRING_PATH="/usr/share/keyrings/jenkins-keyring.asc"
+readonly APT_KEYRING_PATH="/etc/apt/keyrings/jenkins-key.asc"
 readonly APT_SOURCE_LIST_PATH="/etc/apt/sources.list.d/jenkins.list"
 readonly APT_LOCK_TIMEOUT_SECONDS=120
 readonly STARTUP_CHECK_ATTEMPTS=60
@@ -52,17 +51,12 @@ discover_jenkins_key_url() {
   local repository="$1"
   local key_url
 
-  log "Discovering current Jenkins signing key"
+  log "Using Jenkins signing key for ${repository}"
 
-  key_url="$(
-    curl -fsSL "$JENKINS_INSTALL_DOC_URL" |
-      grep -oE "https://pkg\\.jenkins\\.io/${repository}/jenkins\\.io-[0-9]+\\.key" |
-      sort -Vu |
-      tail -n 1 || true
-  )"
+  key_url="${JENKINS_REPO_BASE_URL}/${repository}/jenkins.io-2026.key"
 
   if [[ -z "$key_url" ]]; then
-    die "Cannot discover current Jenkins signing key for ${repository}"
+    die "Cannot discover Jenkins signing key for ${repository}"
   fi
 
   echo "$key_url"
@@ -128,29 +122,46 @@ set_java_alternative_if_present() {
 install_jenkins_apt_keyring() {
   local tmp_dir
   local key_url
+  local key_file
+  local fingerprint
 
   tmp_dir="$(mktemp -d)"
+  key_file="${tmp_dir}/jenkins-key.asc"
 
   key_url="$(discover_jenkins_key_url "debian-stable")"
 
   log "Downloading Jenkins signing key: ${key_url}"
 
-  if ! curl -fsSL "$key_url" -o "${tmp_dir}/jenkins.key"; then
+  if ! curl -fsSL "$key_url" -o "$key_file"; then
     rm -rf "$tmp_dir"
     die "Cannot download Jenkins signing key"
   fi
 
-  gpg --dearmor --yes \
-    --output "${tmp_dir}/jenkins.gpg" \
-    "${tmp_dir}/jenkins.key"
+  if [[ ! -s "$key_file" ]]; then
+    rm -rf "$tmp_dir"
+    die "Downloaded Jenkins signing key is empty"
+  fi
+
+  if ! gpg --show-keys "$key_file" >/dev/null 2>&1; then
+    rm -rf "$tmp_dir"
+    die "Downloaded Jenkins signing key is invalid"
+  fi
+
+  fingerprint="$(gpg --show-keys --with-colons "$key_file" |
+    awk -F: '$1 == "fpr" { print $10; exit }')"
+
+  if [[ "$fingerprint" != "5E386EADB55F01504CAE8BCF7198F4B714ABFC68" ]]; then
+    rm -rf "$tmp_dir"
+    die "Jenkins signing key fingerprint does not match"
+  fi
 
   sudo install -d -m 0755 "$(dirname "$APT_KEYRING_PATH")"
 
-  sudo install -m 0644 \
-    "${tmp_dir}/jenkins.gpg" \
-    "$APT_KEYRING_PATH"
+  sudo install -m 0644 "$key_file" "$APT_KEYRING_PATH"
 
   rm -rf "$tmp_dir"
+
+  log "Jenkins signing key installed successfully"
 }
 
 install_jdk_on_debian() {
@@ -263,7 +274,7 @@ install_on_rhel_family() {
   sudo dnf install -y curl fontconfig unzip
 
   sudo curl -fsSL \
-    "${JENKINS_REPO_BASE_URL}/rpm-stable/jenkins.repo"
+    "${JENKINS_REPO_BASE_URL}/rpm-stable/jenkins.repo" \
     -o /etc/yum.repos.d/jenkins.repo
 
   install_jenkins_rpm_key
