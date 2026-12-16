@@ -1,0 +1,122 @@
+{
+  "builds": [
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796819460,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0c456968cfdcc9c17",
+      "packer_run_uuid": "52a22ef7-b22a-f15b-fe9c-cd2073d4c16d",
+      "custom_data": null
+    },
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796819969,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0925569e8f97c840b",
+      "packer_run_uuid": "128daf11-8ae6-bea2-ef16-05ccf8230522",
+      "custom_data": null
+    },
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796820492,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-062143707de58293e",
+      "packer_run_uuid": "db4ae9f4-ffb6-b818-8f16-84977c2316a1",
+      "custom_data": null
+    },
+    {
+      "name": "windows_webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796976434,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0bba382910374f1c2",
+      "packer_run_uuid": "b664236c-c6ee-fb3d-8611-8ec67a5d5fb4",
+      "custom_data": null
+    },
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796978963,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0786deedeb527e69a",
+      "packer_run_uuid": "0ebff692-0405-60bc-7143-6a04e8fa412a",
+      "custom_data": null
+    },
+    {
+      "name": "webissues",
+      "builder_type": "amazon-ebs",
+      "build_time": 1796991187,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-078b3b5d09e6e9d2d",
+      "packer_run_uuid": "48403203-ad91-aeeb-a8dc-c149515b9594",
+      "custom_data": null
+    },
+    {
+      "name": "debian",
+      "builder_type": "amazon-ebs",
+      "build_time": 1797409882,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-057931df183d7dccc",
+      "packer_run_uuid": "543dd781-95e6-0c86-f023-4d5da972735c",
+      "custom_data": null
+    },
+    {
+      "name": "debian",
+      "builder_type": "amazon-ebs",
+      "build_time": 1797410861,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0135a9b1eb2e9e031",
+      "packer_run_uuid": "f2c852dd-6d0c-8d22-767c-8de5cffefc5d",
+      "custom_data": null
+    },
+    {
+      "name": "rhel",
+      "builder_type": "amazon-ebs",
+      "build_time": 1797411520,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0db9c6f404680a8ee",
+      "packer_run_uuid": "92a7afe5-b0a9-30bf-2398-8fdb30cee08f",
+      "custom_data": null
+    },
+    {
+      "name": "almalinux",
+      "builder_type": "amazon-ebs",
+      "build_time": 1797411980,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-0cce765e92242e8f8",
+      "packer_run_uuid": "e99ea553-b8fa-2eb7-5e43-87a12cbc8037",
+      "custom_data": null
+    },
+    {
+      "name": "suse",
+      "builder_type": "amazon-ebs",
+      "build_time": 1797412378,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-07a5e2d881b630006",
+      "packer_run_uuid": "f64299b1-f16a-e3e0-044d-53de3749d078",
+      "custom_data": null
+    },
+    {
+      "name": "windows_2022",
+      "builder_type": "amazon-ebs",
+      "build_time": 1797419930,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-07f55d976ae55d3e1",
+      "packer_run_uuid": "42326e94-1a94-35c8-57dd-ed0e8a88df13",
+      "custom_data": null
+    },
+    {
+      "name": "windows_2025",
+      "builder_type": "amazon-ebs",
+      "build_time": 1797420994,
+      "files": null,
+      "artifact_id": "eu-north-1:ami-03a6677c1b5d14112",
+      "packer_run_uuid": "a39f8372-2255-1428-5652-52b1e525b760",
+      "custom_data": null
+    }
+  ],
+  "last_run_uuid": "a39f8372-2255-1428-5652-52b1e525b760"
+}
