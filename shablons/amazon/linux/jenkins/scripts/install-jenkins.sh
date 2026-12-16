@@ -16,6 +16,7 @@ readonly STARTUP_CHECK_INTERVAL_SECONDS=2
 
 OS_ID=""
 OS_ID_LIKE=""
+OS_VERSION_ID=""
 OS_VERSION_CODENAME=""
 
 log() {
@@ -31,6 +32,7 @@ load_os_release() {
   source /etc/os-release
   OS_ID="${ID,,}"
   OS_ID_LIKE="${ID_LIKE:-}"
+  OS_VERSION_ID="${VERSION_ID:-}"
   OS_VERSION_CODENAME="${VERSION_CODENAME:-}"
 }
 
@@ -320,8 +322,6 @@ install_on_rhel_family() {
     "${JENKINS_REPO_BASE_URL}/rpm-stable/jenkins.repo" \
     -o /etc/yum.repos.d/jenkins.repo
 
-  sudo sed -i 's|repomd\.xml\.key|jenkins.io-2026.key|g' /etc/yum.repos.d/jenkins.repo
-
   install_jenkins_rpm_key
 
   sudo dnf -y makecache
@@ -343,9 +343,48 @@ wait_for_zypper() {
   done
 }
 
+install_temurin_jre_on_suse() {
+  local jdk_version="$1"
+  local sles_major="${OS_VERSION_ID%%.*}"
+  local arch
+  local tmp_dir
+  local install_dir="/usr/lib64/jvm/temurin-${jdk_version}-jre"
+
+  arch="$(uname -m)"
+  tmp_dir="$(mktemp -d)"
+
+  log "Configuring Adoptium repository for temurin-${jdk_version}-jre"
+
+  if curl -fsSL "https://packages.adoptium.net/artifactory/api/gpg/key/public" -o "${tmp_dir}/adoptium.key"; then
+    sudo rpm --import "${tmp_dir}/adoptium.key" || true
+  fi
+
+  if sudo zypper --non-interactive --gpg-auto-import-keys addrepo -f \
+    "https://packages.adoptium.net/artifactory/rpm/sles/${sles_major}/${arch}" adoptium &&
+    sudo zypper --non-interactive --gpg-auto-import-keys refresh adoptium &&
+    sudo zypper --non-interactive install -y "temurin-${jdk_version}-jre"; then
+    rm -rf "$tmp_dir"
+    return 0
+  fi
+
+  log "Falling back to Adoptium binary JRE archive for Java ${jdk_version}"
+
+  if ! curl -fsSL \
+    "https://api.adoptium.net/v3/binary/latest/${jdk_version}/ga/linux/x64/jre/hotspot/normal/eclipse" \
+    -o "${tmp_dir}/temurin-jre.tar.gz"; then
+    rm -rf "$tmp_dir"
+    die "Cannot download Adoptium JRE ${jdk_version}"
+  fi
+
+  sudo mkdir -p "$install_dir"
+  sudo tar -xzf "${tmp_dir}/temurin-jre.tar.gz" -C "$install_dir" --strip-components=1
+  sudo update-alternatives --install /usr/bin/java java "${install_dir}/bin/java" 2100
+
+  rm -rf "$tmp_dir"
+}
+
 install_on_suse_family() {
   local jdk_version
-  local java_package
 
   log "Preparing SUSE installation"
 
@@ -354,7 +393,9 @@ install_on_suse_family() {
   sudo zypper --non-interactive install -y \
     curl \
     fontconfig \
-    unzip
+    unzip \
+    tar \
+    gzip
 
   install_jenkins_rpm_key
 
@@ -368,13 +409,14 @@ install_on_suse_family() {
   jdk_version="$(detect_required_jdk_version)"
 
   if sudo zypper --non-interactive --no-refresh search --match-exact "java-${jdk_version}-openjdk-headless" >/dev/null 2>&1; then
-    java_package="java-${jdk_version}-openjdk-headless"
+    log "Installing Java: java-${jdk_version}-openjdk-headless"
+    sudo zypper --non-interactive install -y "java-${jdk_version}-openjdk-headless"
+  elif sudo zypper --non-interactive --no-refresh search --match-exact "java-${jdk_version}-openjdk" >/dev/null 2>&1; then
+    log "Installing Java: java-${jdk_version}-openjdk"
+    sudo zypper --non-interactive install -y "java-${jdk_version}-openjdk"
   else
-    java_package="java-${jdk_version}-openjdk"
+    install_temurin_jre_on_suse "$jdk_version"
   fi
-
-  log "Installing Java: ${java_package}"
-  sudo zypper --non-interactive install -y "$java_package"
 
   set_java_alternative_if_present "$jdk_version" update-alternatives
 }
