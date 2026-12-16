@@ -59,42 +59,7 @@ stage('Validate') {
     steps {
         withCredentials([file(credentialsId: 'packer-creds', variable: 'PKR_VARS')]) {
             sh 'packer fmt -check "$TEMPLATE_FILE"'
-
-            sh '''
-                set -eu
-
-                echo "Checking Jenkins credentials file..."
-
-                if [ ! -f "$PKR_VARS" ]; then
-                    echo "ERROR: Credentials file not found"
-                    exit 1
-                fi
-
-                if grep -qE '^[[:space:]]*instance_type[[:space:]]*=' "$PKR_VARS"; then
-                    echo "SUCCESS: instance_type exists in Jenkins credentials"
-                else
-                    echo "ERROR: instance_type is missing in Jenkins credentials"
-                    exit 1
-                fi
-
-                cp "$PKR_VARS" creds.pkrvars.hcl
-                trap 'rm -f creds.pkrvars.hcl' EXIT
-
-                echo "Checking copied credentials file..."
-
-                if grep -qE '^[[:space:]]*instance_type[[:space:]]*=' creds.pkrvars.hcl; then
-                    echo "SUCCESS: instance_type found in copied file"
-                else
-                    echo "ERROR: instance_type missing in copied file"
-                    exit 1
-                fi
-
-                echo "Validating Packer template: $TEMPLATE_FILE"
-
-                packer validate \
-                    -var-file=creds.pkrvars.hcl \
-                    "$TEMPLATE_FILE"
-            '''
+            sh 'rm -f creds.pkrvars.hcl && cp "$PKR_VARS" creds.pkrvars.hcl && packer validate -var-file=creds.pkrvars.hcl "$TEMPLATE_FILE"; rc=$?; rm -f creds.pkrvars.hcl; exit $rc'
         }
     }
 }
