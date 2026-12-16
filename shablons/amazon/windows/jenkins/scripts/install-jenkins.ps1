@@ -12,6 +12,33 @@ $WorkDir    = 'C:\Windows\Temp\jenkins-setup'
 $ExtractDir = Join-Path $WorkDir 'extracted'
 $MsiPath    = Join-Path $WorkDir 'jenkins.msi'
 
+function Invoke-DownloadWithRetry {
+    param(
+        [Parameter(Mandatory)][string]$Uri,
+        [Parameter(Mandatory)][string]$OutFile,
+        [int]$MaxAttempts = 4,
+        [int]$DelaySeconds = 5
+    )
+
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        try {
+            Remove-Item -Path $OutFile -Force -ErrorAction SilentlyContinue
+            Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing -TimeoutSec 180
+            if ((Test-Path $OutFile) -and (Get-Item $OutFile).Length -ge 1MB) {
+                return
+            }
+            throw "Downloaded file is missing or too small: $OutFile"
+        }
+        catch {
+            if ($attempt -eq $MaxAttempts) {
+                throw "Failed to download $Uri after $MaxAttempts attempts: $($_.Exception.Message)"
+            }
+            Write-Output "Download attempt $attempt failed, retrying in $DelaySeconds seconds..."
+            Start-Sleep -Seconds $DelaySeconds
+        }
+    }
+}
+
 function Invoke-Msiexec {
     param([Parameter(Mandatory)][string]$Arguments)
 
@@ -122,10 +149,7 @@ Write-Output 'Starting Jenkins installation'
 New-Item -ItemType Directory -Force -Path $WorkDir, $ExtractDir | Out-Null
 
 Write-Output 'Downloading latest Jenkins stable MSI'
-Invoke-WebRequest -Uri $JenkinsMsiUrl -OutFile $MsiPath -UseBasicParsing
-if (-not (Test-Path $MsiPath) -or (Get-Item $MsiPath).Length -lt 1MB) {
-    throw 'Downloaded Jenkins MSI is missing or incomplete'
-}
+Invoke-DownloadWithRetry -Uri $JenkinsMsiUrl -OutFile $MsiPath
 
 Write-Output 'Extracting Jenkins MSI to inspect Java requirements'
 Invoke-Msiexec "/a `"$MsiPath`" /qn TARGETDIR=`"$ExtractDir`""
@@ -143,10 +167,7 @@ $jdkMsiPath = Join-Path $WorkDir "temurin-$jdkVersion.msi"
 $adoptiumUrl = "https://api.adoptium.net/v3/installer/latest/$jdkVersion/ga/windows/x64/jre/hotspot/normal/eclipse"
 
 Write-Output "Downloading Temurin JRE $jdkVersion"
-Invoke-WebRequest -Uri $adoptiumUrl -OutFile $jdkMsiPath -UseBasicParsing
-if (-not (Test-Path $jdkMsiPath) -or (Get-Item $jdkMsiPath).Length -lt 1MB) {
-    throw "Downloaded Temurin JRE $jdkVersion MSI is missing or incomplete"
-}
+Invoke-DownloadWithRetry -Uri $adoptiumUrl -OutFile $jdkMsiPath
 
 $jreFeatures = 'FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome'
 Invoke-Msiexec "/i `"$jdkMsiPath`" ADDLOCAL=$jreFeatures /qn /norestart"
