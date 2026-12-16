@@ -23,7 +23,7 @@ variable "region" {
 }
 
 variable "instance_type" {
-  type    = string
+  type = string
 }
 
 source "amazon-ebs" "windows_2025" {
