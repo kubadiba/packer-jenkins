@@ -24,7 +24,6 @@ variable "region" {
 
 variable "instance_type" {
   type    = string
-  default = "t3.medium"
 }
 
 source "amazon-ebs" "windows_2016" {
