@@ -121,17 +121,29 @@ function Test-LocalTcpPort {
     }
 }
 
+function Test-JenkinsHttpReady {
+    param([Parameter(Mandatory)][int]$Port)
+
+    try {
+        $response = Invoke-WebRequest -Uri "http://127.0.0.1:${Port}/login" -UseBasicParsing -TimeoutSec 5
+        return ($response.StatusCode -eq 200)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Wait-ServiceAndPort {
     param(
         [Parameter(Mandatory)][string]$ServiceName,
         [Parameter(Mandatory)][int]$Port,
-        [int]$MaxAttempts = 90,
+        [int]$MaxAttempts = 120,
         [int]$DelaySeconds = 2
     )
 
     for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
         $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-        if ($service -and $service.Status -eq 'Running' -and (Test-LocalTcpPort -Port $Port)) {
+        if ($service -and $service.Status -eq 'Running' -and (Test-LocalTcpPort -Port $Port) -and (Test-JenkinsHttpReady -Port $Port)) {
             Write-Output "$ServiceName service is active and listening on port $Port"
             return
         }

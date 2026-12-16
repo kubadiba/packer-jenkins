@@ -23,7 +23,8 @@ variable "region" {
 }
 
 variable "instance_type" {
-  type = string
+  type    = string
+  default = "t3.medium"
 }
 
 source "amazon-ebs" "windows_2019" {
