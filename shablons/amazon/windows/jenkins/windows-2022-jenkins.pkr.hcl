@@ -41,10 +41,12 @@ source "amazon-ebs" "windows_2022" {
   winrm_timeout    = "25m"
   user_data_file   = "${path.root}/scripts/winrm-bootstrap.ps1"
   shutdown_command = "powershell -ExecutionPolicy Bypass -File C:\\Windows\\Temp\\sysprep.ps1"
+  shutdown_timeout = "15m"
 
   source_ami_filter {
     filters = {
       name                = "Windows_Server-2022-English-Full-Base-*"
+      architecture        = "x86_64"
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }

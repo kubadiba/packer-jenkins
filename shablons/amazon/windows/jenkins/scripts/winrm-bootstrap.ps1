@@ -2,13 +2,24 @@
 $ErrorActionPreference = 'Stop'
 
 net user Administrator "PackerAdmin!2026"
-wmic useraccount where "name='Administrator'" set PasswordExpires=FALSE
+Set-LocalUser -Name "Administrator" -PasswordNeverExpires $true
 
-winrm quickconfig -quiet
-winrm set winrm/config/service '@{AllowUnencrypted="true"}'
-winrm set winrm/config/service/auth '@{Basic="true"}'
-winrm set winrm/config/listener?Address=*+Transport=HTTP '@{Port="5985"}'
+Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue
 
-New-NetFirewallRule -DisplayName 'WinRM HTTP 5985' -Direction Inbound -Protocol TCP -LocalPort 5985 -Action Allow | Out-Null
-Restart-Service winrm
+Set-Service -Name WinRM -StartupType Automatic
+Start-Service -Name WinRM
+
+Enable-PSRemoting -Force -SkipNetworkProfileCheck
+Set-Item -Path WSMan:\localhost\Service\Auth\Basic -Value $true
+Set-Item -Path WSMan:\localhost\Service\AllowUnencrypted -Value $true
+
+$httpListeners = Get-ChildItem -Path WSMan:\localhost\Listener | Where-Object { $_.Keys -contains "Transport=HTTP" }
+if (-not $httpListeners) {
+    New-Item -Path WSMan:\localhost\Listener -Transport HTTP -Address * -Port 5985 -Force | Out-Null
+}
+
+Get-NetFirewallRule -DisplayName "WinRM HTTP 5985" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName "WinRM HTTP 5985" -Direction Inbound -Protocol TCP -LocalPort 5985 -Action Allow -Profile Any | Out-Null
+
+Restart-Service -Name WinRM
 </powershell>
