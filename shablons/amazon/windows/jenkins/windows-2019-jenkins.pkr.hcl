@@ -24,7 +24,7 @@ variable "region" {
 
 variable "instance_type" {
   type    = string
-  default = "t3.medium"
+  default = "t3.small"
 }
 
 source "amazon-ebs" "windows_2019" {
@@ -38,7 +38,7 @@ source "amazon-ebs" "windows_2019" {
   winrm_password = "PackerAdmin!2026"
   winrm_port     = 5985
   winrm_use_ssl  = false
-  winrm_timeout  = "25m"
+  winrm_timeout  = "35m"
   user_data_file = "${path.root}/scripts/winrm-bootstrap.ps1"
 
   source_ami_filter {
