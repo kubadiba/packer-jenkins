@@ -2,7 +2,12 @@
 $ErrorActionPreference = 'Stop'
 
 net user Administrator "PackerAdmin!2026"
-Set-LocalUser -Name "Administrator" -PasswordNeverExpires $true
+Import-Module Microsoft.PowerShell.LocalAccounts -ErrorAction SilentlyContinue
+if (Get-Command Set-LocalUser -ErrorAction SilentlyContinue) {
+    Set-LocalUser -Name "Administrator" -PasswordNeverExpires $true
+} else {
+    net accounts /maxpwage:unlimited
+}
 
 Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue
 

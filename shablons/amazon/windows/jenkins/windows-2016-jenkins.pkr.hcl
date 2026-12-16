@@ -67,8 +67,7 @@ build {
   }
 
   provisioner "powershell" {
-    script            = "${path.root}/scripts/sysprep.ps1"
-    expect_disconnect = true
+    script = "${path.root}/scripts/sysprep.ps1"
   }
 
   post-processor "manifest" {
