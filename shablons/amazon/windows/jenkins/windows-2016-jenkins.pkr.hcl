@@ -28,20 +28,18 @@ variable "instance_type" {
 }
 
 source "amazon-ebs" "windows_2016" {
-  ami_name         = "jenkins-windows-2016-{{timestamp}}"
-  instance_type    = var.instance_type
-  access_key       = var.aws_access_key
-  secret_key       = var.aws_secret_key
-  region           = var.region
-  communicator     = "winrm"
-  winrm_username   = "Administrator"
-  winrm_password   = "PackerAdmin!2026"
-  winrm_port       = 5985
-  winrm_use_ssl    = false
-  winrm_timeout    = "25m"
-  user_data_file   = "${path.root}/scripts/winrm-bootstrap.ps1"
-  shutdown_command = "powershell -ExecutionPolicy Bypass -File C:\\Windows\\Temp\\sysprep.ps1"
-  shutdown_timeout = "15m"
+  ami_name       = "jenkins-windows-2016-{{timestamp}}"
+  instance_type  = var.instance_type
+  access_key     = var.aws_access_key
+  secret_key     = var.aws_secret_key
+  region         = var.region
+  communicator   = "winrm"
+  winrm_username = "Administrator"
+  winrm_password = "PackerAdmin!2026"
+  winrm_port     = 5985
+  winrm_use_ssl  = false
+  winrm_timeout  = "25m"
+  user_data_file = "${path.root}/scripts/winrm-bootstrap.ps1"
 
   source_ami_filter {
     filters = {
@@ -64,13 +62,13 @@ source "amazon-ebs" "windows_2016" {
 build {
   sources = ["source.amazon-ebs.windows_2016"]
 
-  provisioner "file" {
-    source      = "${path.root}/scripts/sysprep.ps1"
-    destination = "C:\\Windows\\Temp\\sysprep.ps1"
+  provisioner "powershell" {
+    script = "${path.root}/scripts/install-jenkins.ps1"
   }
 
   provisioner "powershell" {
-    script = "${path.root}/scripts/install-jenkins.ps1"
+    script            = "${path.root}/scripts/sysprep.ps1"
+    expect_disconnect = true
   }
 
   post-processor "manifest" {
