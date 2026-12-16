@@ -38,6 +38,7 @@ source "amazon-ebs" "suse" {
   source_ami_filter {
     filters = {
       name                = "suse-sles-15-sp*-v*-hvm-ssd-x86_64"
+      architecture        = "x86_64"
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }

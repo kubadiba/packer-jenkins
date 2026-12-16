@@ -37,7 +37,8 @@ source "amazon-ebs" "rocky" {
 
   source_ami_filter {
     filters = {
-      name                = "Rocky-9-EC2-Base-9.*-*.x86_64"
+      name                = "Rocky-9-EC2-Base-*.x86_64"
+      architecture        = "x86_64"
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }
