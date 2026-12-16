@@ -8,6 +8,8 @@ readonly JENKINS_WAR_PATH="/usr/share/java/jenkins.war"
 readonly JENKINS_REPO_BASE_URL="https://pkg.jenkins.io"
 readonly APT_KEYRING_PATH="/etc/apt/keyrings/jenkins-key.asc"
 readonly APT_SOURCE_LIST_PATH="/etc/apt/sources.list.d/jenkins.list"
+readonly ADOPTIUM_KEYRING_PATH="/etc/apt/keyrings/adoptium.asc"
+readonly ADOPTIUM_SOURCE_LIST_PATH="/etc/apt/sources.list.d/adoptium.list"
 readonly APT_LOCK_TIMEOUT_SECONDS=120
 readonly STARTUP_CHECK_ATTEMPTS=60
 readonly STARTUP_CHECK_INTERVAL_SECONDS=2
@@ -115,7 +117,7 @@ set_java_alternative_if_present() {
   candidate="$(
     find /usr/lib/jvm /usr/lib64/jvm \
       -maxdepth 5 -type f -name java 2>/dev/null |
-      grep -E "/(java|openjdk|jdk)[^/]*/bin/java$" |
+      grep -E "/(java|openjdk|jdk|temurin)[^/]*/bin/java$" |
       grep -E "(${jdk_version}|jdk-${jdk_version})" |
       head -n 1 || true
   )"
@@ -171,33 +173,50 @@ install_jenkins_apt_keyring() {
   log "Jenkins signing key installed successfully"
 }
 
-enable_debian_backports_if_needed() {
+apt_package_has_candidate() {
   local package="$1"
+  local candidate=""
 
-  if apt-cache show "$package" >/dev/null 2>&1; then
-    return 0
+  candidate="$(apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ {print $2; exit}')"
+  [[ -n "$candidate" && "$candidate" != "(none)" ]]
+}
+
+install_temurin_jre_on_debian() {
+  local jdk_version="$1"
+  local temurin_package="temurin-${jdk_version}-jre"
+
+  [[ -n "$OS_VERSION_CODENAME" ]] || die "Cannot determine OS codename for Adoptium repository"
+
+  log "Configuring Adoptium repository for ${temurin_package}"
+
+  sudo install -d -m 0755 "$(dirname "$ADOPTIUM_KEYRING_PATH")"
+  curl -fsSL "https://packages.adoptium.net/artifactory/api/gpg/key/public" |
+    sudo tee "$ADOPTIUM_KEYRING_PATH" >/dev/null
+
+  echo "deb [signed-by=${ADOPTIUM_KEYRING_PATH}] https://packages.adoptium.net/artifactory/deb ${OS_VERSION_CODENAME} main" |
+    sudo tee "$ADOPTIUM_SOURCE_LIST_PATH" >/dev/null
+
+  apt_get update
+
+  if ! apt_package_has_candidate "$temurin_package"; then
+    die "Required Java package is not available: ${temurin_package}"
   fi
 
-  if [[ "$OS_ID" == "debian" && -n "$OS_VERSION_CODENAME" ]]; then
-    log "Enabling ${OS_VERSION_CODENAME}-backports for ${package}"
-    echo "deb http://deb.debian.org/debian ${OS_VERSION_CODENAME}-backports main" |
-      sudo tee /etc/apt/sources.list.d/debian-backports.list >/dev/null
-    apt_get update
-  fi
+  log "Installing Java: ${temurin_package}"
+  apt_get install -y "$temurin_package"
 }
 
 install_jdk_on_debian() {
   local jdk_version="$1"
   local package="openjdk-${jdk_version}-jre-headless"
 
-  enable_debian_backports_if_needed "$package"
-
-  if ! apt-cache show "$package" >/dev/null 2>&1; then
-    die "Required Java package is not available: ${package}"
+  if apt_package_has_candidate "$package"; then
+    log "Installing Java: ${package}"
+    apt_get install -y "$package"
+    return 0
   fi
 
-  log "Installing Java: ${package}"
-  apt_get install -y "$package"
+  install_temurin_jre_on_debian "$jdk_version"
 }
 
 install_on_debian_family() {
@@ -301,9 +320,11 @@ install_on_rhel_family() {
     "${JENKINS_REPO_BASE_URL}/rpm-stable/jenkins.repo" \
     -o /etc/yum.repos.d/jenkins.repo
 
+  sudo sed -i 's|repomd\.xml\.key|jenkins.io-2026.key|g' /etc/yum.repos.d/jenkins.repo
+
   install_jenkins_rpm_key
 
-  sudo dnf makecache
+  sudo dnf -y makecache
   sudo dnf install -y jenkins
 
   jdk_version="$(detect_required_jdk_version)"
@@ -324,6 +345,7 @@ wait_for_zypper() {
 
 install_on_suse_family() {
   local jdk_version
+  local java_package
 
   log "Preparing SUSE installation"
 
@@ -345,8 +367,14 @@ install_on_suse_family() {
 
   jdk_version="$(detect_required_jdk_version)"
 
-  sudo zypper --non-interactive install -y \
-    "java-${jdk_version}-openjdk-headless"
+  if sudo zypper --non-interactive --no-refresh search --match-exact "java-${jdk_version}-openjdk-headless" >/dev/null 2>&1; then
+    java_package="java-${jdk_version}-openjdk-headless"
+  else
+    java_package="java-${jdk_version}-openjdk"
+  fi
+
+  log "Installing Java: ${java_package}"
+  sudo zypper --non-interactive install -y "$java_package"
 
   set_java_alternative_if_present "$jdk_version" update-alternatives
 }
