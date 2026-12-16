@@ -38,6 +38,7 @@ source "amazon-ebs" "almalinux" {
   source_ami_filter {
     filters = {
       name                = "AlmaLinux OS 9* x86_64*"
+      architecture        = "x86_64"
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }

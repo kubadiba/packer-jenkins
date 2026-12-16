@@ -14,6 +14,7 @@ readonly STARTUP_CHECK_INTERVAL_SECONDS=2
 
 OS_ID=""
 OS_ID_LIKE=""
+OS_VERSION_CODENAME=""
 
 log() {
   echo "==> $*" >&2
@@ -28,6 +29,7 @@ load_os_release() {
   source /etc/os-release
   OS_ID="${ID,,}"
   OS_ID_LIKE="${ID_LIKE:-}"
+  OS_VERSION_CODENAME="${VERSION_CODENAME:-}"
 }
 
 is_debian_family() {
@@ -169,9 +171,26 @@ install_jenkins_apt_keyring() {
   log "Jenkins signing key installed successfully"
 }
 
+enable_debian_backports_if_needed() {
+  local package="$1"
+
+  if apt-cache show "$package" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  if [[ "$OS_ID" == "debian" && -n "$OS_VERSION_CODENAME" ]]; then
+    log "Enabling ${OS_VERSION_CODENAME}-backports for ${package}"
+    echo "deb http://deb.debian.org/debian ${OS_VERSION_CODENAME}-backports main" |
+      sudo tee /etc/apt/sources.list.d/debian-backports.list >/dev/null
+    apt_get update
+  fi
+}
+
 install_jdk_on_debian() {
   local jdk_version="$1"
   local package="openjdk-${jdk_version}-jre-headless"
+
+  enable_debian_backports_if_needed "$package"
 
   if ! apt-cache show "$package" >/dev/null 2>&1; then
     die "Required Java package is not available: ${package}"
@@ -276,7 +295,7 @@ install_on_rhel_family() {
 
   log "Preparing RHEL-family installation"
 
-  sudo dnf install -y curl fontconfig unzip
+  sudo dnf install -y --allowerasing curl fontconfig unzip
 
   sudo curl -fsSL \
     "${JENKINS_REPO_BASE_URL}/rpm-stable/jenkins.repo" \
@@ -295,7 +314,10 @@ install_on_rhel_family() {
 }
 
 wait_for_zypper() {
-  while pgrep -x zypper >/dev/null || pgrep -f '[p]ackagekitd' >/dev/null; do
+  while pgrep -x zypper >/dev/null ||
+    pgrep -f '[p]ackagekitd' >/dev/null ||
+    pgrep -f '[r]egistercloudguest' >/dev/null ||
+    sudo systemctl is-active --quiet guestregister.service 2>/dev/null; do
     sleep 5
   done
 }
@@ -314,7 +336,7 @@ install_on_suse_family() {
 
   install_jenkins_rpm_key
 
-  sudo zypper --non-interactive addrepo -f \
+  sudo zypper --non-interactive --gpg-auto-import-keys addrepo -f \
     "${JENKINS_REPO_BASE_URL}/opensuse-stable/" jenkins
 
   sudo zypper --non-interactive --gpg-auto-import-keys refresh

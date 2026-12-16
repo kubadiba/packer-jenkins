@@ -38,6 +38,7 @@ source "amazon-ebs" "debian" {
   source_ami_filter {
     filters = {
       name                = "debian-12-amd64-*"
+      architecture        = "x86_64"
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }

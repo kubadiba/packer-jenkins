@@ -38,6 +38,7 @@ source "amazon-ebs" "rhel" {
   source_ami_filter {
     filters = {
       name                = "RHEL-9.*_HVM-*-x86_64-*-Hourly2-GP3"
+      architecture        = "x86_64"
       root-device-type    = "ebs"
       virtualization-type = "hvm"
     }
